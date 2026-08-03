@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Control de Gas · Ventas</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1F4B5E">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Control de Gas">
+<style>
+:root{
+  --bg:#EEF2F3;
+  --surface:#FFFFFF;
+  --ink:#16242E;
+  --muted:#5C6B73;
+  --petrol:#1F4B5E;
+  --petrol-dark:#123240;
+  --flame:#E8622C;
+  --flame-dark:#C94E1E;
+  --good:#2F9E5A;
+  --good-bg:#E4F5EB;
+  --warn:#C24A3A;
+  --warn-bg:#FBE9E6;
+  --line:#D7DEE2;
+  --radius:14px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  padding-bottom:78px;
+}
+.mono{font-family:"SF Mono","Cascadia Code","Consolas","Menlo",monospace;}
+
+/* ---- Topbar ---- */
+.topbar{
+  position:sticky; top:0; z-index:20;
+  background:var(--petrol);
+  color:#fff;
+  padding:14px 18px;
+  display:flex; align-items:center; justify-content:space-between;
+  box-shadow:0 2px 8px rgba(0,0,0,.15);
+}
+.topbar h1{
+  font-size:17px; margin:0; font-weight:800; letter-spacing:-0.01em;
+}
+.topbar .sub{font-size:12px; opacity:.75; margin-top:2px;}
+.topbar-right{text-align:right;}
+
+/* ---- Layout ---- */
+main{max-width:640px; margin:0 auto; padding:16px;}
+.tab{display:none;}
+.tab.active{display:block; animation:fadeIn .15s ease;}
+@keyframes fadeIn{from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;}}
+
+h2.pagetitle{
+  font-size:20px; font-weight:800; margin:4px 0 14px; letter-spacing:-0.01em;
+}
+
+/* ---- Sub-pestañas (ej. Gastos) ---- */
+.subtabs{
+  display:flex; gap:6px; margin-bottom:14px;
+  background:#E4E9EB; border-radius:10px; padding:4px;
+}
+.subtab{
+  flex:1; appearance:none; border:none; background:none;
+  padding:9px 6px; border-radius:8px; font-size:14px; font-weight:700;
+  color:var(--muted); cursor:pointer;
+}
+.subtab.active{background:#fff; color:var(--petrol); box-shadow:0 1px 3px rgba(0,0,0,.12);}
+
+/* ---- Cards ---- */
+.card{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:16px;
+  margin-bottom:14px;
+}
+.cardlabel{
+  font-size:12px; text-transform:uppercase; letter-spacing:.06em;
+  color:var(--muted); font-weight:700; margin:0 0 8px;
+}
+.muted{color:var(--muted); font-size:14px; margin:4px 0;}
+
+/* ---- Pills ---- */
+.pill{
+  display:inline-block; padding:5px 12px; border-radius:100px;
+  font-size:13px; font-weight:700; margin:4px 0;
+}
+.pill.good{background:var(--good-bg); color:var(--good);}
+.pill.warn{background:var(--warn-bg); color:var(--warn);}
+.pill.muted{background:#EDEFF0; color:var(--muted);}
+.pill.small{font-size:11px; padding:3px 10px;}
+
+/* ---- Buttons ---- */
+.btn{
+  appearance:none; border:none; border-radius:10px;
+  background:#E4E9EB; color:var(--ink);
+  font-size:15px; font-weight:700;
+  padding:12px 16px; cursor:pointer;
+  width:100%; margin-top:8px;
+}
+.btn:active{transform:scale(.98);}
+.btn.primary{background:var(--petrol); color:#fff;}
+.btn.primary:active{background:var(--petrol-dark);}
+.btn.danger{background:var(--warn); color:#fff;}
+.btn.big{padding:16px; font-size:16px;}
+.linkbtn{
+  background:none; border:none; color:var(--petrol); font-weight:700;
+  font-size:13px; cursor:pointer; padding:4px 6px;
+}
+.linkbtn.danger{color:var(--warn);}
+
+/* ---- Forms ---- */
+.form-flow label{
+  display:block; font-size:13px; font-weight:700; color:var(--muted);
+  margin:12px 0 4px;
+}
+.form-flow label:first-child{margin-top:0;}
+.form-flow input, .form-flow select{
+  width:100%; font-size:16px; padding:11px 12px;
+  border:1px solid var(--line); border-radius:10px;
+  background:#FAFBFC; color:var(--ink);
+}
+.form-flow input:focus, .form-flow select:focus{
+  outline:2px solid var(--petrol); outline-offset:1px; background:#fff;
+}
+
+/* ---- Tables ---- */
+.datatable{width:100%; border-collapse:collapse; margin-top:6px; font-size:13px;}
+.datatable th{
+  text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.04em;
+  color:var(--muted); border-bottom:2px solid var(--line); padding:6px 4px;
+}
+.datatable td{padding:8px 4px; border-bottom:1px solid var(--line);}
+
+/* ---- Inventory boxes ---- */
+.stockrow{display:flex; gap:12px; margin:8px 0;}
+.stockbox{
+  flex:1; background:#F4F7F8; border-radius:12px; padding:16px;
+  text-align:center; border:1px solid var(--line);
+}
+.stockbox.low{background:var(--warn-bg); border-color:var(--warn);}
+.stocknum{display:block; font-family:"SF Mono","Cascadia Code",monospace; font-size:30px; font-weight:800;}
+.stocklbl{display:block; font-size:12px; color:var(--muted); font-weight:700; margin-top:2px;}
+
+/* ---- Venta en vivo por presentación (pestaña Día) ---- */
+.ventarow{display:flex; gap:10px; margin-top:6px;}
+.ventaitem{
+  flex:1; background:#F4F7F8; border:1px solid var(--line);
+  border-radius:12px; padding:12px; text-align:center;
+}
+.ventalabel{display:block; font-size:12px; color:var(--muted); font-weight:700;}
+.ventacount{
+  display:block; font-family:"SF Mono","Cascadia Code",monospace;
+  font-size:26px; font-weight:800; margin:4px 0;
+}
+.ventabtns{display:flex; gap:6px;}
+.ventabtns .btn{margin-top:0; padding:9px 4px; font-size:13px;}
+.ventabtns .btn:first-child{flex:0 0 40px;}
+.ventabtns .btn:last-child{flex:1;}
+
+/* ---- Gauge ---- */
+.gaugecard{display:flex; align-items:center; gap:16px; flex-wrap:wrap;}
+.gauge-wrap{position:relative; width:130px; height:130px; flex:0 0 auto;}
+.gauge{transform:rotate(-90deg);}
+.gauge circle{fill:none; stroke-width:12; stroke-linecap:round;}
+.gauge-bg{stroke:var(--line);}
+.gauge-fg{transition:stroke-dashoffset .3s ease;}
+.gauge-center{
+  position:absolute; inset:0; display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+}
+.gauge-num{font-family:"SF Mono","Cascadia Code",monospace; font-size:28px; font-weight:800;}
+.gauge-den{font-size:12px; color:var(--muted); font-weight:700;}
+.gauge-info{flex:1; min-width:160px;}
+
+/* ---- Bottom nav ---- */
+.bottomnav{
+  position:fixed; bottom:0; left:0; right:0; z-index:20;
+  background:#fff; border-top:1px solid var(--line);
+  display:flex; box-shadow:0 -2px 10px rgba(0,0,0,.06);
+}
+.navbtn{
+  flex:1; background:none; border:none; padding:9px 2px 8px;
+  display:flex; flex-direction:column; align-items:center; gap:2px;
+  color:var(--muted); font-size:10.5px; font-weight:700; cursor:pointer;
+}
+.navbtn .ic{font-size:19px; line-height:1;}
+.navbtn.active{color:var(--petrol);}
+
+/* ---- Modal propio (reemplaza confirm/alert) ---- */
+.modal-overlay{
+  position:fixed; inset:0; background:rgba(15,25,30,.5);
+  display:flex; align-items:center; justify-content:center;
+  z-index:100; padding:20px;
+}
+.modal-box{
+  background:#fff; border-radius:16px; padding:20px;
+  max-width:320px; width:100%;
+  box-shadow:0 12px 30px rgba(0,0,0,.25);
+}
+.modal-msg{
+  font-size:15px; line-height:1.4; margin:0; white-space:pre-line;
+}
+.modal-actions{display:flex; gap:8px; margin-top:16px;}
+.modal-actions .btn{margin-top:0;}
+
+/* ---- Vista previa de reporte (día / semana) ---- */
+.report-overlay{
+  position:fixed; inset:0; background:var(--bg);
+  z-index:90; overflow-y:auto; padding:16px;
+}
+.report-box{max-width:640px; margin:0 auto;}
+.report-title{font-size:19px; font-weight:800; margin:6px 0 14px;}
+.report-body{
+  background:var(--surface); border:1px solid var(--line);
+  border-radius:var(--radius); padding:16px;
+}
+.report-body p{margin:6px 0; font-size:14px;}
+.report-body h3{font-size:14px; margin:14px 0 6px;}
+.report-actions{
+  display:flex; gap:8px; margin-top:14px;
+  position:sticky; bottom:0; padding-top:8px;
+}
+.report-actions .btn{margin-top:0;}
+.print-doc h1{font-size:18px; margin-bottom:10px;}
+.print-table{width:100%; border-collapse:collapse; margin:10px 0;}
+.print-table th, .print-table td{border:1px solid #C9CFD2; padding:6px 8px; font-size:13px; text-align:left;}
+.print-total{font-size:15px; margin-top:10px;}
+
+/* ---- Print ---- */
+#printArea{display:none;}
+@media print{
+  body > *:not(#printArea){display:none !important;}
+  #printArea{display:block !important; padding:0;}
+  .print-table th, .print-table td{border-color:#999;}
+}
+
+@media (max-width:360px){
+  .navbtn{font-size:9.5px;}
+  .stocknum{font-size:24px;}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <h1>Control de Gas</h1>
+    <div class="sub" id="topDate">-</div>
+  </div>
+  <div class="topbar-right">
+    <span class="pill small" id="diaStatusPill">-</span>
+  </div>
+</div>
+
+<main>
+  <section id="tab-panel" class="tab">
+    <h2 class="pagetitle">Panel</h2>
+    <div id="panelContent"></div>
+  </section>
+
+  <section id="tab-dia" class="tab">
+    <h2 class="pagetitle">Día</h2>
+    <div id="diaContent"></div>
+  </section>
+
+  <section id="tab-inventario" class="tab">
+    <h2 class="pagetitle">Inventario</h2>
+    <div id="inventarioContent"></div>
+  </section>
+
+  <section id="tab-gastos" class="tab">
+    <h2 class="pagetitle">Gastos</h2>
+    <div id="gastosContent"></div>
+  </section>
+
+  <section id="tab-semana" class="tab">
+    <h2 class="pagetitle">Semana</h2>
+    <div id="semanaContent"></div>
+  </section>
+
+  <section id="tab-config" class="tab">
+    <h2 class="pagetitle">Configuración</h2>
+    <div id="configContent"></div>
+  </section>
+</main>
+
+<nav class="bottomnav">
+  <button class="navbtn" id="nav-panel"><span class="ic">📊</span>Panel</button>
+  <button class="navbtn" id="nav-dia"><span class="ic">☀️</span>Día</button>
+  <button class="navbtn" id="nav-inventario"><span class="ic">🛢️</span>Inventario</button>
+  <button class="navbtn" id="nav-gastos"><span class="ic">⛽</span>Gastos</button>
+  <button class="navbtn" id="nav-semana"><span class="ic">📅</span>Semana</button>
+  <button class="navbtn" id="nav-config"><span class="ic">⚙️</span>Config</button>
+</nav>
+
+<div id="printArea"></div>
+
+<script>
+/* =======================================================
+   APP: Control de Ventas - Cilindros de Gas
+   Almacenamiento: localStorage (100% offline)
+   ======================================================= */
+
+const KEY = 'gasapp_state_v2';
+const LOW_STOCK = 5;
+
+function defaultState() {
+  return {
+    config: {
+      nombreEmpleado: '',
+      precioNormal25: 0,
+      precioNormal35: 0,
+      precioSubsidio25: 0,
+      precioSubsidio35: 0,
+      reembolsoGobierno25: 0,
+      reembolsoGobierno35: 0,
+      costo25: 0,
+      costo35: 0,
+      metaSemanal: 0,
+      comisionUnidad: 0,
+      descuentoUnidad: 0,
+      sueldoBase: 0
+    },
+    inventario: {
+      stock25: 0,
+      stock35: 0,
+      inicialCargado: false,
+      movimientos: []
+    },
+    diaActual: null,
+    historialDias: [],
+    semanaActual: null,
+    historialSemanas: [],
+    gastos: {
+      combustible: [],
+      mantenimiento: []
+    }
+  };
+}
+
+let state = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return defaultState();
+    const parsed = JSON.parse(raw);
+    const d = defaultState();
+    const merged = Object.assign(d, parsed, {
+      config: Object.assign(d.config, parsed.config),
+      inventario: Object.assign(d.inventario, parsed.inventario),
+      gastos: Object.assign(d.gastos, parsed.gastos)
+    });
+    if (merged.diaActual && !merged.diaActual.ventas) {
+      merged.diaActual.ventas = { normal25: 0, normal35: 0, subsidio25: 0, subsidio35: 0 };
+    }
+    return merged;
+  } catch (e) {
+    return defaultState();
+  }
+}
+
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(state));
+}
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+/* ---------- Fechas ---------- */
+function pad(n) { return n.toString().padStart(2, '0'); }
+function fmtDate(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+function fmtTime(d) {
+  d = d || new Date();
+  return pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function fmtDateDisplay(iso) {
+  if (!iso) return '-';
+  const parts = iso.split('-');
+  return parts[2] + '/' + parts[1] + '/' + parts[0];
+}
+function todayISO() { return fmtDate(new Date()); }
+function diffDays(isoA, isoB) {
+  const a1 = isoA.split('-').map(Number);
+  const b1 = isoB.split('-').map(Number);
+  const a = new Date(a1[0], a1[1] - 1, a1[2]);
+  const b = new Date(b1[0], b1[1] - 1, b1[2]);
+  return Math.round((b - a) / 86400000);
+}
+function inRange(iso, start, end) {
+  return iso >= start && iso <= end;
+}
+function money(n) {
+  n = Number(n) || 0;
+  return '$' + n.toFixed(2);
+}
+
+/* ---------- Navegación ---------- */
+const TABS = ['panel', 'dia', 'inventario', 'gastos', 'semana', 'config'];
+let currentTab = 'panel';
+
+function goTab(name) {
+  currentTab = name;
+  TABS.forEach(t => {
+    const sec = document.getElementById('tab-' + t);
+    if (sec) sec.classList.toggle('active', t === name);
+    const btn = document.getElementById('nav-' + t);
+    if (btn) btn.classList.toggle('active', t === name);
+  });
+  window.scrollTo(0, 0);
+}
+
+/* ---------- Cálculos compartidos ---------- */
+function unidadesDia(dia) {
+  if (!dia || !dia.cierre) return 0;
+  const c = dia.cierre;
+  return (c.normal25 || 0) + (c.normal35 || 0) + (c.subsidio25 || 0) + (c.subsidio35 || 0);
+}
+
+function unidadesSemanaHastaHoy() {
+  if (!state.semanaActual) return 0;
+  const dias = diasDeSemana(state.semanaActual.id, state.semanaActual.fechaInicio, todayISO());
+  return dias.reduce((s, d) => s + unidadesDia(d), 0);
+}
+
+function diasDeSemana(semanaId, start, end) {
+  return state.historialDias.filter(d => d.semanaId ? d.semanaId === semanaId : inRange(d.fecha, start, end));
+}
+
+function gastosDeSemana(arr, semanaId, start, end) {
+  return arr.filter(g => g.semanaId ? g.semanaId === semanaId : inRange(g.fecha, start, end));
+}
+
+function calcularReporteSemana(semanaId, start, end) {
+  const dias = diasDeSemana(semanaId, start, end);
+  const acc = {
+    normal25: 0, normal35: 0, subsidio25: 0, subsidio35: 0,
+    dineroNormal: 0, dineroSubsidio: 0, reembolsoGobierno: 0
+  };
+  dias.forEach(d => {
+    const c = d.cierre;
+    if (!c) return;
+    acc.normal25 += c.normal25 || 0;
+    acc.normal35 += c.normal35 || 0;
+    acc.subsidio25 += c.subsidio25 || 0;
+    acc.subsidio35 += c.subsidio35 || 0;
+    acc.dineroNormal += c.dineroNormal || 0;
+    acc.dineroSubsidio += c.dineroSubsidio || 0;
+    acc.reembolsoGobierno += c.reembolsoGobierno || 0;
+  });
+  const unidadesTotal = acc.normal25 + acc.normal35 + acc.subsidio25 + acc.subsidio35;
+  const efectivoCobrado = acc.dineroNormal + acc.dineroSubsidio;
+  const ingresos = efectivoCobrado + acc.reembolsoGobierno;
+  const costoTotal = acc.normal25 * state.config.costo25 + acc.subsidio25 * state.config.costo25 +
+                      acc.normal35 * state.config.costo35 + acc.subsidio35 * state.config.costo35;
+  const gCombustible = gastosDeSemana(state.gastos.combustible, semanaId, start, end).reduce((s, g) => s + Number(g.monto || 0), 0);
+  const gMantenimiento = gastosDeSemana(state.gastos.mantenimiento, semanaId, start, end).reduce((s, g) => s + Number(g.monto || 0), 0);
+  const utilidadBruta = ingresos - costoTotal;
+  const utilidadAntesPago = utilidadBruta - gCombustible - gMantenimiento;
+
+  const meta = state.semanaActual ? state.semanaActual.meta : state.config.metaSemanal;
+  let comision = 0, descuento = 0;
+  if (unidadesTotal > meta) comision = (unidadesTotal - meta) * state.config.comisionUnidad;
+  else if (unidadesTotal < meta) descuento = (meta - unidadesTotal) * state.config.descuentoUnidad;
+  const pagoEmpleado = Math.max(0, state.config.sueldoBase + comision - descuento);
+  const utilidadFinal = utilidadAntesPago - pagoEmpleado;
+
+  return {
+    start, end, dias, acc, unidadesTotal, efectivoCobrado, ingresos, costoTotal,
+    gCombustible, gMantenimiento, utilidadBruta, utilidadAntesPago,
+    meta, comision, descuento, pagoEmpleado, utilidadFinal
+  };
+}
+
+/* ---------- Acciones: Inventario ---------- */
+function guardarInventarioInicial(v25, v35) {
+  state.inventario.stock25 = Number(v25) || 0;
+  state.inventario.stock35 = Number(v35) || 0;
+  state.inventario.inicialCargado = true;
+  state.inventario.movimientos.unshift({
+    id: uid(), fecha: todayISO(), tipo: 'inicial', presentacion: '25', cantidad: Number(v25) || 0, nota: 'Inventario inicial'
+  });
+  state.inventario.movimientos.unshift({
+    id: uid(), fecha: todayISO(), tipo: 'inicial', presentacion: '35', cantidad: Number(v35) || 0, nota: 'Inventario inicial'
+  });
+  save();
+}
+
+function agregarInventario(presentacion, cantidad, nota) {
+  cantidad = Number(cantidad) || 0;
+  if (cantidad <= 0) { appAlert('Ingresa una cantidad válida.'); return; }
+  if (presentacion === '25') state.inventario.stock25 += cantidad;
+  else state.inventario.stock35 += cantidad;
+  state.inventario.movimientos.unshift({
+    id: uid(), fecha: todayISO(), tipo: 'ingreso', presentacion, cantidad, nota: nota || ''
+  });
+  save();
+  renderAll();
+}
+
+/* ---------- Acciones: Día ---------- */
+function iniciarDia() {
+  if (!state.semanaActual) { appAlert('Primero inicia la semana antes de abrir el día.'); return; }
+  if (state.diaActual) { appAlert('Ya hay un día en curso.'); return; }
+  state.diaActual = {
+    id: uid(),
+    fecha: todayISO(),
+    horaApertura: fmtTime(),
+    horaCierre: null,
+    cerrado: false,
+    cierre: null,
+    ventas: { normal25: 0, normal35: 0, subsidio25: 0, subsidio35: 0 }
+  };
+  save();
+  renderAll();
+}
+
+function agregarVenta(tipo, presentacion) {
+  if (!state.semanaActual) { appAlert('Primero inicia la semana.'); return; }
+  if (!state.diaActual) { appAlert('Primero inicia el día.'); return; }
+  const stockKey = presentacion === '25' ? 'stock25' : 'stock35';
+  if (state.inventario[stockKey] <= 0) {
+    appAlert('No hay inventario disponible de ' + presentacion + ' lb (quedan ' + state.inventario[stockKey] + '). Agrega inventario antes de vender.');
+    return;
+  }
+  const key = tipo + presentacion;
+  state.diaActual.ventas[key] += 1;
+  state.inventario[stockKey] -= 1;
+  save();
+  renderAll();
+}
+
+function quitarVenta(tipo, presentacion) {
+  if (!state.diaActual) return;
+  const key = tipo + presentacion;
+  if ((state.diaActual.ventas[key] || 0) <= 0) return;
+  state.diaActual.ventas[key] -= 1;
+  const stockKey = presentacion === '25' ? 'stock25' : 'stock35';
+  state.inventario[stockKey] += 1;
+  save();
+  renderAll();
+}
+
+function cerrarDia() {
+  if (!state.diaActual) return null;
+  const v = state.diaActual.ventas;
+  const normal25 = v.normal25 || 0;
+  const normal35 = v.normal35 || 0;
+  const subsidio25 = v.subsidio25 || 0;
+  const subsidio35 = v.subsidio35 || 0;
+
+  const dineroNormal = normal25 * state.config.precioNormal25 + normal35 * state.config.precioNormal35;
+  const dineroSubsidio = subsidio25 * state.config.precioSubsidio25 + subsidio35 * state.config.precioSubsidio35;
+  const reembolsoGobierno =
+    subsidio25 * state.config.reembolsoGobierno25 +
+    subsidio35 * state.config.reembolsoGobierno35;
+
+  state.diaActual.horaCierre = fmtTime();
+  state.diaActual.cerrado = true;
+  state.diaActual.semanaId = state.semanaActual ? state.semanaActual.id : null;
+  state.diaActual.cierre = {
+    normal25, normal35,
+    subsidio25, subsidio35,
+    dineroNormal, dineroSubsidio, reembolsoGobierno,
+    totalDinero: dineroNormal + dineroSubsidio,
+    totalConReembolso: dineroNormal + dineroSubsidio + reembolsoGobierno,
+    totalUnidades: normal25 + normal35 + subsidio25 + subsidio35
+  };
+  state.historialDias.unshift(state.diaActual);
+  const cerrado = state.diaActual;
+  state.diaActual = null;
+  save();
+  renderAll();
+  return cerrado;
+}
+
+/* ---------- Acciones: Semana ---------- */
+function iniciarSemana(fechaInicio, meta) {
+  if (state.semanaActual) { appAlert('Ya hay una semana en curso.'); return; }
+  state.semanaActual = {
+    id: uid(),
+    fechaInicio: fechaInicio || todayISO(),
+    meta: Number(meta) || 0,
+    abierta: true
+  };
+  save();
+  renderAll();
+}
+
+function cerrarSemana(fechaFin) {
+  if (!state.semanaActual) return;
+  fechaFin = fechaFin || todayISO();
+  const semanaId = state.semanaActual.id;
+  const reporte = calcularReporteSemana(semanaId, state.semanaActual.fechaInicio, fechaFin);
+  const registro = Object.assign({ id: uid(), cerradaEl: todayISO() }, reporte);
+  state.historialSemanas.unshift(registro);
+  state.gastos.combustible = state.gastos.combustible.filter(g => g.semanaId !== semanaId);
+  state.gastos.mantenimiento = state.gastos.mantenimiento.filter(g => g.semanaId !== semanaId);
+  state.semanaActual = null;
+  save();
+  renderAll();
+  return registro;
+}
+
+/* ---------- Acciones: Gastos ---------- */
+function agregarGasto(tipo, fecha, monto, desc) {
+  if (!state.semanaActual || !state.diaActual) { appAlert('Primero inicia la semana y abre el día para registrar gastos.'); return; }
+  monto = Number(monto) || 0;
+  if (monto <= 0) { appAlert('Ingresa un monto válido.'); return; }
+  const entry = { id: uid(), fecha: fecha || todayISO(), monto, desc: desc || '', semanaId: state.semanaActual.id };
+  state.gastos[tipo].push(entry);
+  save();
+  renderAll();
+}
+
+/* ---------- Ventanas propias (reemplazan confirm/alert nativos) ---------- */
+function showModal(message, buttons) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  const box = document.createElement('div');
+  box.className = 'modal-box';
+  const p = document.createElement('p');
+  p.className = 'modal-msg';
+  p.textContent = message;
+  box.appendChild(p);
+  const row = document.createElement('div');
+  row.className = 'modal-actions';
+  buttons.forEach(b => {
+    const btn = document.createElement('button');
+    btn.className = 'btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '');
+    btn.textContent = b.label;
+    btn.onclick = function () {
+      document.body.removeChild(overlay);
+      b.onClick();
+    };
+    row.appendChild(btn);
+  });
+  box.appendChild(row);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+}
+
+function appAlert(message) {
+  return new Promise(resolve => {
+    showModal(message, [{ label: 'Entendido', primary: true, onClick: () => resolve(true) }]);
+  });
+}
+
+function appConfirm(message) {
+  return new Promise(resolve => {
+    showModal(message, [
+      { label: 'Cancelar', onClick: () => resolve(false) },
+      { label: 'Confirmar', primary: true, onClick: () => resolve(true) }
+    ]);
+  });
+}
+
+/* ---------- Enter para avanzar ---------- */
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter') return;
+  const t = e.target;
+  if (!t.matches('.form-flow input, .form-flow select')) return;
+  if (t.tagName === 'TEXTAREA') return;
+  e.preventDefault();
+  const flow = t.closest('.form-flow');
+  if (!flow) return;
+  const fields = Array.from(flow.querySelectorAll('input, select'));
+  const idx = fields.indexOf(t);
+  if (idx > -1 && idx < fields.length - 1) {
+    fields[idx + 1].focus();
+    if (fields[idx + 1].select) fields[idx + 1].select();
+  } else {
+    const btn = flow.querySelector('.form-submit');
+    if (btn) btn.click();
+  }
+});
+
+/* ---------- Impresión ---------- */
+window.addEventListener('afterprint', function () {
+  const area = document.getElementById('printArea');
+  if (area) area.innerHTML = '';
+});
+
+function imprimir(html, titulo) {
+  const area = document.getElementById('printArea');
+  area.innerHTML = '<div class="print-doc"><h1>' + titulo + '</h1>' + html + '</div>';
+  setTimeout(function () { window.print(); }, 50);
+}
+
+function mostrarReporte(html, titulo) {
+  const overlay = document.createElement('div');
+  overlay.className = 'report-overlay';
+  const box = document.createElement('div');
+  box.className = 'report-box';
+  const h2 = document.createElement('h2');
+  h2.className = 'report-title';
+  h2.textContent = titulo;
+  const body = document.createElement('div');
+  body.className = 'report-body';
+  body.innerHTML = html;
+  const actions = document.createElement('div');
+  actions.className = 'report-actions';
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'btn';
+  closeBtn.textContent = 'Cerrar';
+  closeBtn.onclick = function () { document.body.removeChild(overlay); };
+  const printBtn = document.createElement('button');
+  printBtn.className = 'btn primary';
+  printBtn.textContent = 'Imprimir';
+  printBtn.onclick = function () { imprimir(html, titulo); };
+  actions.appendChild(closeBtn);
+  actions.appendChild(printBtn);
+  box.appendChild(h2);
+  box.appendChild(body);
+  box.appendChild(actions);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+}
+
+function reciboDiaHTML(dia) {
+  const c = dia.cierre;
+  return `
+    <p><strong>Fecha:</strong> ${fmtDateDisplay(dia.fecha)} &nbsp; <strong>Apertura:</strong> ${dia.horaApertura} &nbsp; <strong>Cierre:</strong> ${dia.horaCierre}</p>
+    <table class="print-table">
+      <tr><th></th><th>25 lb</th><th>35 lb</th></tr>
+      <tr><td>Precio normal (uds)</td><td>${c.normal25}</td><td>${c.normal35}</td></tr>
+      <tr><td>Subsidio (uds)</td><td>${c.subsidio25}</td><td>${c.subsidio35}</td></tr>
+    </table>
+    <p><strong>Total unidades:</strong> ${c.totalUnidades} &nbsp; <strong>Dinero normal:</strong> ${money(c.dineroNormal)} &nbsp; <strong>Cobrado en subsidios:</strong> ${money(c.dineroSubsidio)}</p>
+    <p class="print-total"><strong>TOTAL A CUADRAR CON EL EMPLEADO: ${money(c.totalDinero)}</strong></p>
+    <p><strong>Reembolso del gobierno:</strong> ${money(c.reembolsoGobierno)}</p>
+    <p><strong>Total con reembolso (para utilidad):</strong> ${money(c.totalConReembolso)}</p>
+  `;
+}
+
+function reporteSemanaHTML(r) {
+  return `
+    <p><strong>Del ${fmtDateDisplay(r.start)} al ${fmtDateDisplay(r.end)}</strong></p>
+    <table class="print-table">
+      <tr><th></th><th>25 lb</th><th>35 lb</th></tr>
+      <tr><td>Vendidos a precio normal</td><td>${r.acc.normal25}</td><td>${r.acc.normal35}</td></tr>
+      <tr><td>Vendidos con subsidio</td><td>${r.acc.subsidio25}</td><td>${r.acc.subsidio35}</td></tr>
+    </table>
+    <p><strong>Total unidades vendidas:</strong> ${r.unidadesTotal} &nbsp; <strong>Meta:</strong> ${r.meta}</p>
+    <p><strong>Efectivo cobrado:</strong> ${money(r.efectivoCobrado)} (normal ${money(r.acc.dineroNormal)} + subsidios ${money(r.acc.dineroSubsidio)})</p>
+    <p><strong>Reembolso del gobierno:</strong> ${money(r.acc.reembolsoGobierno)}</p>
+    <p><strong>Ingresos totales (efectivo + reembolso):</strong> ${money(r.ingresos)}</p>
+    <p><strong>Costo de cilindros vendidos:</strong> ${money(r.costoTotal)}</p>
+    <p><strong>Utilidad bruta:</strong> ${money(r.utilidadBruta)}</p>
+    <h3>Gastos</h3>
+    <p>Combustible: ${money(r.gCombustible)} &nbsp; Mantenimiento: ${money(r.gMantenimiento)}</p>
+    <p><strong>Utilidad antes de pago a empleado:</strong> ${money(r.utilidadAntesPago)}</p>
+    <h3>Pago a empleado</h3>
+    <p>Sueldo base: ${money(state.config.sueldoBase)}<br>
+    ${r.comision > 0 ? 'Comisión (' + (r.unidadesTotal - r.meta) + ' uds extra): +' + money(r.comision) : ''}
+    ${r.descuento > 0 ? 'Descuento (' + (r.meta - r.unidadesTotal) + ' uds bajo la meta): -' + money(r.descuento) : ''}
+    </p>
+    <p class="print-total"><strong>TOTAL A PAGAR AL EMPLEADO: ${money(r.pagoEmpleado)}</strong></p>
+    <p class="print-total"><strong>UTILIDAD NETA DE LA SEMANA: ${money(r.utilidadFinal)}</strong></p>
+  `;
+}
+
+/* ---------- Gauge SVG ---------- */
+function gaugeSVG(pct, size) {
+  size = size || 130;
+  const r = 54;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(pct, 100));
+  const offset = c - (clamped / 100) * c;
+  let color = 'var(--warn)';
+  if (pct >= 100) color = 'var(--good)';
+  else if (pct >= 60) color = 'var(--flame)';
+  return '<svg viewBox="0 0 130 130" class="gauge" width="' + size + '" height="' + size + '">' +
+    '<circle cx="65" cy="65" r="' + r + '" class="gauge-bg"/>' +
+    '<circle cx="65" cy="65" r="' + r + '" class="gauge-fg" style="stroke:' + color + ';stroke-dasharray:' + c + ';stroke-dashoffset:' + offset + '"/>' +
+    '</svg>';
+}
+
+/* ---------- Render: PANEL ---------- */
+function renderPanel() {
+  const el = document.getElementById('panelContent');
+  const inv = state.inventario;
+  let gaugeBlock = '';
+  if (state.semanaActual) {
+    const vendidos = unidadesSemanaHastaHoy();
+    const meta = state.semanaActual.meta;
+    const pct = meta > 0 ? (vendidos / meta) * 100 : 0;
+    const dia = diffDays(state.semanaActual.fechaInicio, todayISO()) + 1;
+    let msg;
+    if (vendidos >= meta && meta > 0) {
+      msg = '<span class="pill good">¡Meta superada por ' + (vendidos - meta) + ' unidad(es)!</span>';
+    } else {
+      msg = '<span class="pill warn">Faltan ' + (meta - vendidos) + ' unidad(es) para la meta</span>';
+    }
+    gaugeBlock = `
+      <div class="card gaugecard">
+        <div class="gauge-wrap">
+          ${gaugeSVG(pct)}
+          <div class="gauge-center">
+            <span class="gauge-num">${vendidos}</span>
+            <span class="gauge-den">de ${meta}</span>
+          </div>
+        </div>
+        <div class="gauge-info">
+          <p class="cardlabel">Meta semanal &middot; día ${dia}</p>
+          ${msg}
+          <p class="muted">Semana iniciada el ${fmtDateDisplay(state.semanaActual.fechaInicio)}</p>
+        </div>
+      </div>`;
+  } else {
+    gaugeBlock = `<div class="card"><p class="cardlabel">Meta semanal</p><p class="muted">No hay una semana en curso. Inicia una desde la pestaña Semana.</p><button class="btn" onclick="goTab('semana')">Ir a Semana</button></div>`;
+  }
+
+  let diaBlock = '';
+  if (!state.semanaActual) {
+    diaBlock = `<div class="card"><p class="cardlabel">Día</p><p class="muted">Primero inicia la semana para poder abrir el día.</p><button class="btn" onclick="goTab('semana')">Ir a Semana</button></div>`;
+  } else if (!state.diaActual) {
+    diaBlock = `<div class="card"><p class="cardlabel">Día</p><p class="muted">No se ha iniciado el día de hoy.</p><button class="btn primary" onclick="goTab('dia')">Iniciar día</button></div>`;
+  } else {
+    diaBlock = `<div class="card"><p class="cardlabel">Día en curso</p>
+      <p><span class="pill good">Abierto desde ${state.diaActual.horaApertura}</span></p>
+      <p class="muted">Cuando termine el día, anota lo vendido y ciérralo.</p>
+      <button class="btn primary" onclick="goTab('dia')">Ir al día</button></div>`;
+  }
+
+  const low25 = inv.stock25 <= LOW_STOCK;
+  const low35 = inv.stock35 <= LOW_STOCK;
+  const invBlock = `<div class="card">
+    <p class="cardlabel">Inventario actual</p>
+    <div class="stockrow">
+      <div class="stockbox ${low25 ? 'low' : ''}"><span class="stocknum">${inv.stock25}</span><span class="stocklbl">25 lb</span></div>
+      <div class="stockbox ${low35 ? 'low' : ''}"><span class="stocknum">${inv.stock35}</span><span class="stocklbl">35 lb</span></div>
+    </div>
+    ${(low25 || low35) ? '<p class="pill warn">Inventario bajo</p>' : ''}
+    <button class="btn" onclick="goTab('inventario')">Ver inventario</button>
+  </div>`;
+
+  el.innerHTML = gaugeBlock + diaBlock + invBlock;
+}
+
+/* ---------- Render: DÍA ---------- */
+function renderDia() {
+  const el = document.getElementById('diaContent');
+  if (!state.semanaActual) {
+    el.innerHTML = `
+      <div class="card">
+        <p class="cardlabel">Primero inicia la semana</p>
+        <p class="muted">Para abrir el día necesitas tener una semana en curso.</p>
+        <button class="btn primary big" onclick="goTab('semana')">Ir a Semana</button>
+      </div>
+      <div class="card">
+        <p class="cardlabel">Historial reciente</p>
+        ${historialDiasMiniHTML()}
+      </div>`;
+    return;
+  }
+  if (!state.diaActual) {
+    el.innerHTML = `
+      <div class="card">
+        <p class="cardlabel">Iniciar el día</p>
+        <p class="muted">Fecha: ${fmtDateDisplay(todayISO())}</p>
+        <button class="btn primary big" onclick="iniciarDia()">Iniciar día</button>
+      </div>
+      <div class="card">
+        <p class="cardlabel">Historial reciente</p>
+        ${historialDiasMiniHTML()}
+      </div>`;
+    return;
+  }
+
+  const dia = state.diaActual;
+  const v = dia.ventas || (dia.ventas = { normal25: 0, normal35: 0, subsidio25: 0, subsidio35: 0 });
+  const total25 = v.normal25 + v.subsidio25;
+  const total35 = v.normal35 + v.subsidio35;
+  const dineroNormal = v.normal25 * state.config.precioNormal25 + v.normal35 * state.config.precioNormal35;
+  const dineroSubsidio = v.subsidio25 * state.config.precioSubsidio25 + v.subsidio35 * state.config.precioSubsidio35;
+  const totalUnidades = total25 + total35;
+
+  function presentacionCard(presentacion) {
+    const label = presentacion + ' lb';
+    const nCount = v['normal' + presentacion];
+    const sCount = v['subsidio' + presentacion];
+    return `
+    <div class="card">
+      <p class="cardlabel">${label} &middot; disponibles: ${state.inventario['stock' + presentacion]}</p>
+      <div class="ventarow">
+        <div class="ventaitem">
+          <span class="ventalabel">Precio normal</span>
+          <span class="ventacount">${nCount}</span>
+          <div class="ventabtns">
+            <button class="btn" onclick="quitarVenta('normal','${presentacion}')">−</button>
+            <button class="btn primary" onclick="agregarVenta('normal','${presentacion}')">+ Agregar</button>
+          </div>
+        </div>
+        <div class="ventaitem">
+          <span class="ventalabel">Subsidio</span>
+          <span class="ventacount">${sCount}</span>
+          <div class="ventabtns">
+            <button class="btn" onclick="quitarVenta('subsidio','${presentacion}')">−</button>
+            <button class="btn primary" onclick="agregarVenta('subsidio','${presentacion}')">+ Agregar</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  el.innerHTML = `
+    <div class="card">
+      <p class="cardlabel">Día abierto</p>
+      <p class="pill good">Desde las ${dia.horaApertura} &middot; ${fmtDateDisplay(dia.fecha)}</p>
+    </div>
+
+    ${presentacionCard('25')}
+    ${presentacionCard('35')}
+
+    <div class="card">
+      <p class="cardlabel">Resumen de hoy (${totalUnidades} unidades)</p>
+      <p class="muted">Normal: ${money(dineroNormal)} &middot; Cobrado en subsidios: ${money(dineroSubsidio)}</p>
+      <p><strong>Total a cuadrar con el empleado: ${money(dineroNormal + dineroSubsidio)}</strong></p>
+    </div>
+
+    <div class="card">
+      <p class="cardlabel">Cerrar el día</p>
+      <p class="muted">Puedes cerrar ahora o más tarde — mientras el día siga abierto, puedes seguir agregando ventas si sale un cilindro más.</p>
+      <button class="btn primary big" onclick="onCerrarDia()">Confirmar cierre del día</button>
+    </div>`;
+}
+
+async function onCerrarDia() {
+  const ok = await appConfirm('¿Confirmar el cierre del día con estos datos? Esta acción no se puede deshacer.');
+  if (!ok) return;
+  const cerrado = cerrarDia();
+  if (cerrado) {
+    mostrarReporte(reciboDiaHTML(cerrado), 'Cierre de día - ' + fmtDateDisplay(cerrado.fecha));
+  }
+}
+
+function historialDiasMiniHTML() {
+  const dias = state.historialDias.slice(0, 5);
+  if (!dias.length) return '<p class="muted">Todavía no hay días cerrados.</p>';
+  return '<table class="datatable"><tr><th>Fecha</th><th>Uds.</th><th>Total</th><th></th></tr>' +
+    dias.map(d => `<tr><td>${fmtDateDisplay(d.fecha)}</td><td>${unidadesDia(d)}</td><td>${money(d.cierre.totalDinero)}</td>
+      <td><button class="linkbtn" onclick='verDiaPorId("${d.id}")'>Ver</button></td></tr>`).join('') +
+    '</table>';
+}
+
+function verDiaPorId(id) {
+  const dia = state.historialDias.find(d => d.id === id);
+  if (!dia) return;
+  mostrarReporte(reciboDiaHTML(dia), 'Cierre de día - ' + fmtDateDisplay(dia.fecha));
+}
+
+/* ---------- Render: INVENTARIO ---------- */
+function renderInventario() {
+  const el = document.getElementById('inventarioContent');
+  const inv = state.inventario;
+  const inicialForm = !inv.inicialCargado ? `
+    <div class="card">
+      <p class="cardlabel">Inventario inicial</p>
+      <p class="muted">Registra con cuántos cilindros comienzas.</p>
+      <div class="form-flow">
+        <label>Cantidad de 25 lb</label>
+        <input id="invInicial25" type="number" min="0" placeholder="0">
+        <label>Cantidad de 35 lb</label>
+        <input id="invInicial35" type="number" min="0" placeholder="0">
+        <button class="btn primary form-submit" onclick="onGuardarInicial()">Guardar inventario inicial</button>
+      </div>
+    </div>` : '';
+
+  const movimientos = inv.movimientos.slice(0, 15).map(m => `
+    <tr><td>${fmtDateDisplay(m.fecha)}</td><td>${m.tipo === 'inicial' ? 'Inicial' : 'Ingreso'}</td><td>${m.presentacion} lb</td><td>+${m.cantidad}</td><td>${m.nota || ''}</td></tr>
+  `).join('');
+
+  el.innerHTML = `
+    <div class="card">
+      <p class="cardlabel">Inventario actual</p>
+      <div class="stockrow">
+        <div class="stockbox ${inv.stock25 <= LOW_STOCK ? 'low' : ''}"><span class="stocknum">${inv.stock25}</span><span class="stocklbl">25 lb</span></div>
+        <div class="stockbox ${inv.stock35 <= LOW_STOCK ? 'low' : ''}"><span class="stocknum">${inv.stock35}</span><span class="stocklbl">35 lb</span></div>
+      </div>
+    </div>
+    ${inicialForm}
+    <div class="card">
+      <p class="cardlabel">Agregar inventario</p>
+      <div class="form-flow">
+        <label>Presentación</label>
+        <select id="invAddPres">
+          <option value="25">25 lb</option>
+          <option value="35">35 lb</option>
+        </select>
+        <label>Cantidad</label>
+        <input id="invAddCant" type="number" min="1" placeholder="0">
+        <label>Nota (opcional)</label>
+        <input id="invAddNota" type="text" placeholder="Ej. compra a proveedor">
+        <button class="btn primary form-submit" onclick="onAgregarInventario()">Agregar</button>
+      </div>
+    </div>
+    <div class="card">
+      <p class="cardlabel">Movimientos recientes</p>
+      <table class="datatable">
+        <tr><th>Fecha</th><th>Tipo</th><th>Pres.</th><th>Cant.</th><th>Nota</th></tr>
+        ${movimientos || '<tr><td colspan="5" class="muted">Sin movimientos</td></tr>'}
+      </table>
+    </div>`;
+}
+
+function onGuardarInicial() {
+  const v25 = document.getElementById('invInicial25').value;
+  const v35 = document.getElementById('invInicial35').value;
+  guardarInventarioInicial(v25, v35);
+  renderAll();
+}
+
+function onAgregarInventario() {
+  const p = document.getElementById('invAddPres').value;
+  const c = document.getElementById('invAddCant').value;
+  const n = document.getElementById('invAddNota').value;
+  agregarInventario(p, c, n);
+}
+
+/* ---------- Render: GASTOS ---------- */
+let editandoGasto = null; // { tipo, id } - estado temporal, no se guarda
+
+let gastosSubTab = 'combustible';
+
+function selectGastosSubTab(tipo) {
+  gastosSubTab = tipo;
+  editandoGasto = null;
+  renderGastos();
+}
+
+function renderGastos() {
+  const el = document.getElementById('gastosContent');
+  const totalComb = state.gastos.combustible.reduce((s, g) => s + Number(g.monto || 0), 0);
+  const totalMant = state.gastos.mantenimiento.reduce((s, g) => s + Number(g.monto || 0), 0);
+  const activo = !!(state.semanaActual && state.diaActual);
+
+  function filas(arr, tipo) {
+    return arr.slice().reverse().slice(0, 10).map(g => {
+      if (editandoGasto && editandoGasto.tipo === tipo && editandoGasto.id === g.id) {
+        return `<tr>
+          <td><input id="editFecha_${g.id}" type="date" value="${g.fecha}" style="width:120px;"></td>
+          <td><input id="editMonto_${g.id}" type="number" min="0" step="0.01" value="${g.monto}" style="width:75px;"></td>
+          <td><input id="editDesc_${g.id}" type="text" value="${g.desc || ''}" style="width:100%;"></td>
+          <td>
+            <button class="linkbtn" onclick="guardarEdicionGasto('${tipo}','${g.id}')">Guardar</button>
+            <button class="linkbtn danger" onclick="cancelarEdicionGasto()">Cancelar</button>
+          </td>
+        </tr>`;
+      }
+      return `<tr>
+        <td>${fmtDateDisplay(g.fecha)}</td><td>${money(g.monto)}</td><td>${g.desc || ''}</td>
+        <td>
+          <button class="linkbtn" onclick="iniciarEdicionGasto('${tipo}','${g.id}')">Editar</button>
+          <button class="linkbtn danger" onclick="onEliminarGasto('${tipo}','${g.id}')">Eliminar</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  const avisoBlock = !activo ? `
+    <div class="card">
+      <p class="cardlabel">Registrar gastos</p>
+      <p class="muted">Primero inicia la semana y abre el día para poder anotar gastos.</p>
+      ${!state.semanaActual ? '<button class="btn" onclick="goTab(\'semana\')">Ir a Semana</button>' : '<button class="btn" onclick="goTab(\'dia\')">Ir a Día</button>'}
+    </div>` : '';
+
+  const subTabs = `
+    <div class="subtabs">
+      <button class="subtab ${gastosSubTab === 'combustible' ? 'active' : ''}" onclick="selectGastosSubTab('combustible')">Combustible</button>
+      <button class="subtab ${gastosSubTab === 'mantenimiento' ? 'active' : ''}" onclick="selectGastosSubTab('mantenimiento')">Mantenimiento</button>
+    </div>`;
+
+  const cardCombustible = `
+    <div class="card">
+      <p class="cardlabel">Combustible</p>
+      <p class="muted">Acumulado total: ${money(totalComb)}</p>
+      ${activo ? `
+      <div class="form-flow">
+        <label>Fecha</label>
+        <input id="combFecha" type="date" value="${todayISO()}">
+        <label>Monto</label>
+        <input id="combMonto" type="number" min="0" step="0.01" placeholder="0.00">
+        <label>Descripción</label>
+        <input id="combDesc" type="text" placeholder="Ej. tanque de la moto">
+        <button class="btn primary form-submit" onclick="onAgregarGasto('combustible')">Agregar gasto</button>
+      </div>` : ''}
+      <table class="datatable">
+        <tr><th>Fecha</th><th>Monto</th><th>Descripción</th><th></th></tr>
+        ${filas(state.gastos.combustible, 'combustible') || '<tr><td colspan="4" class="muted">Sin registros</td></tr>'}
+      </table>
+    </div>`;
+
+  const cardMantenimiento = `
+    <div class="card">
+      <p class="cardlabel">Mantenimiento</p>
+      <p class="muted">Acumulado total: ${money(totalMant)}</p>
+      ${activo ? `
+      <div class="form-flow">
+        <label>Fecha</label>
+        <input id="mantFecha" type="date" value="${todayISO()}">
+        <label>Monto</label>
+        <input id="mantMonto" type="number" min="0" step="0.01" placeholder="0.00">
+        <label>Descripción</label>
+        <input id="mantDesc" type="text" placeholder="Ej. cambio de aceite">
+        <button class="btn primary form-submit" onclick="onAgregarGasto('mantenimiento')">Agregar gasto</button>
+      </div>` : ''}
+      <table class="datatable">
+        <tr><th>Fecha</th><th>Monto</th><th>Descripción</th><th></th></tr>
+        ${filas(state.gastos.mantenimiento, 'mantenimiento') || '<tr><td colspan="4" class="muted">Sin registros</td></tr>'}
+      </table>
+    </div>`;
+
+  el.innerHTML = `
+    ${avisoBlock}
+    ${subTabs}
+    ${gastosSubTab === 'combustible' ? cardCombustible : cardMantenimiento}`;
+}
+
+function onAgregarGasto(tipo) {
+  const prefix = tipo === 'combustible' ? 'comb' : 'mant';
+  const fecha = document.getElementById(prefix + 'Fecha').value;
+  const monto = document.getElementById(prefix + 'Monto').value;
+  const desc = document.getElementById(prefix + 'Desc').value;
+  agregarGasto(tipo, fecha, monto, desc);
+}
+
+function iniciarEdicionGasto(tipo, id) {
+  editandoGasto = { tipo, id };
+  renderGastos();
+}
+
+function cancelarEdicionGasto() {
+  editandoGasto = null;
+  renderGastos();
+}
+
+function guardarEdicionGasto(tipo, id) {
+  const entry = state.gastos[tipo].find(g => g.id === id);
+  if (!entry) return;
+  const fecha = document.getElementById('editFecha_' + id).value || entry.fecha;
+  const monto = Number(document.getElementById('editMonto_' + id).value);
+  const desc = document.getElementById('editDesc_' + id).value;
+  if (!monto || monto <= 0) { appAlert('Ingresa un monto válido.'); return; }
+  entry.fecha = fecha;
+  entry.monto = monto;
+  entry.desc = desc;
+  editandoGasto = null;
+  save();
+  renderAll();
+}
+
+async function onEliminarGasto(tipo, id) {
+  const ok = await appConfirm('¿Eliminar este gasto? Esta acción no se puede deshacer.');
+  if (!ok) return;
+  state.gastos[tipo] = state.gastos[tipo].filter(g => g.id !== id);
+  save();
+  renderAll();
+}
+
+/* ---------- Render: SEMANA ---------- */
+function renderSemana() {
+  const el = document.getElementById('semanaContent');
+
+  if (!state.semanaActual) {
+    el.innerHTML = `
+      <div class="card">
+        <p class="cardlabel">Iniciar semana</p>
+        <div class="form-flow">
+          <label>Fecha de inicio</label>
+          <input id="semInicio" type="date" value="${todayISO()}">
+          <label>Meta de unidades para la semana</label>
+          <input id="semMeta" type="number" min="0" placeholder="0" value="${state.config.metaSemanal || ''}">
+          <button class="btn primary form-submit" onclick="onIniciarSemana()">Iniciar semana</button>
+        </div>
+      </div>
+      ${historialSemanasHTML()}`;
+    return;
+  }
+
+  const r = calcularReporteSemana(state.semanaActual.id, state.semanaActual.fechaInicio, todayISO());
+  el.innerHTML = `
+    <div class="card">
+      <p class="cardlabel">Semana en curso</p>
+      <p class="pill good">Iniciada el ${fmtDateDisplay(state.semanaActual.fechaInicio)}</p>
+      <p class="muted">Unidades vendidas hasta hoy: <strong>${r.unidadesTotal}</strong> de meta <strong>${r.meta}</strong></p>
+      <p class="muted">Efectivo cobrado: ${money(r.efectivoCobrado)} &middot; Reembolso gobierno: ${money(r.acc.reembolsoGobierno)} &middot; Gastos: ${money(r.gCombustible + r.gMantenimiento)}</p>
+    </div>
+    <div class="card">
+      <p class="cardlabel">Cerrar semana</p>
+      <p class="muted">Se calculará el resumen de ventas, utilidad, gastos y el pago al empleado desde el ${fmtDateDisplay(state.semanaActual.fechaInicio)} hasta hoy.</p>
+      <button class="btn primary big" onclick="onCerrarSemana()">Cerrar semana</button>
+    </div>
+    ${historialSemanasHTML()}`;
+}
+
+function onIniciarSemana() {
+  const f = document.getElementById('semInicio').value || todayISO();
+  const m = document.getElementById('semMeta').value;
+  iniciarSemana(f, m);
+}
+
+async function onCerrarSemana() {
+  const ok = await appConfirm('¿Cerrar la semana y calcular el pago del empleado? Esta acción no se puede deshacer.');
+  if (!ok) return;
+  const reg = cerrarSemana(todayISO());
+  if (reg) mostrarReporte(reporteSemanaHTML(reg), 'Cierre de semana');
+}
+
+function historialSemanasHTML() {
+  if (!state.historialSemanas.length) return `<div class="card"><p class="cardlabel">Historial de semanas</p><p class="muted">Todavía no hay semanas cerradas.</p></div>`;
+  const filas = state.historialSemanas.slice(0, 10).map(r => `
+    <tr>
+      <td>${fmtDateDisplay(r.start)} - ${fmtDateDisplay(r.end)}</td>
+      <td>${r.unidadesTotal}</td>
+      <td>${money(r.ingresos)}</td>
+      <td>${money(r.pagoEmpleado)}</td>
+      <td><button class="linkbtn" onclick='verSemanaPorId("${r.id}")'>Ver</button></td>
+    </tr>`).join('');
+  return `<div class="card">
+    <p class="cardlabel">Historial de semanas</p>
+    <table class="datatable">
+      <tr><th>Periodo</th><th>Uds.</th><th>Ingresos</th><th>Pago emp.</th><th></th></tr>
+      ${filas}
+    </table>
+  </div>`;
+}
+
+function verSemanaPorId(id) {
+  const r = state.historialSemanas.find(x => x.id === id);
+  if (!r) return;
+  mostrarReporte(reporteSemanaHTML(r), 'Cierre de semana');
+}
+
+/* ---------- Render: CONFIG ---------- */
+function renderConfig() {
+  const el = document.getElementById('configContent');
+  const c = state.config;
+  el.innerHTML = `
+    <div class="card">
+      <p class="cardlabel">Datos del empleado</p>
+      <div class="form-flow">
+        <label>Nombre del empleado</label>
+        <input id="cfgNombre" type="text" placeholder="Nombre" value="${c.nombreEmpleado || ''}">
+      </div>
+    </div>
+    <div class="card">
+      <p class="cardlabel">Precios de venta</p>
+      <div class="form-flow">
+        <label>Precio normal 25 lb</label>
+        <input id="cfgPN25" type="number" min="0" step="0.01" placeholder="0.00" value="${c.precioNormal25 || ''}">
+        <label>Precio normal 35 lb</label>
+        <input id="cfgPN35" type="number" min="0" step="0.01" placeholder="0.00" value="${c.precioNormal35 || ''}">
+        <label>Precio subsidio 25 lb</label>
+        <input id="cfgPS25" type="number" min="0" step="0.01" placeholder="0.00" value="${c.precioSubsidio25 || ''}">
+        <label>Precio subsidio 35 lb</label>
+        <input id="cfgPS35" type="number" min="0" step="0.01" placeholder="0.00" value="${c.precioSubsidio35 || ''}">
+      </div>
+    </div>
+    <div class="card">
+      <p class="cardlabel">Reembolso del gobierno por subsidio</p>
+      <p class="muted">Lo que el gobierno te paga a ti por cada cilindro vendido con subsidio (además de lo que paga el cliente). Si la suma de ambos supera el precio normal, la diferencia se suma como utilidad extra.</p>
+      <div class="form-flow">
+        <label>Reembolso 25 lb</label>
+        <input id="cfgRG25" type="number" min="0" step="0.01" placeholder="0.00" value="${c.reembolsoGobierno25 || ''}">
+        <label>Reembolso 35 lb</label>
+        <input id="cfgRG35" type="number" min="0" step="0.01" placeholder="0.00" value="${c.reembolsoGobierno35 || ''}">
+      </div>
+    </div>
+    <div class="card">
+      <p class="cardlabel">Costo por cilindro (para calcular utilidad)</p>
+      <div class="form-flow">
+        <label>Costo 25 lb</label>
+        <input id="cfgC25" type="number" min="0" step="0.01" placeholder="0.00" value="${c.costo25 || ''}">
+        <label>Costo 35 lb</label>
+        <input id="cfgC35" type="number" min="0" step="0.01" placeholder="0.00" value="${c.costo35 || ''}">
+      </div>
+    </div>
+    <div class="card">
+      <p class="cardlabel">Meta y pago del empleado</p>
+      <div class="form-flow">
+        <label>Meta semanal (unidades, valor por defecto)</label>
+        <input id="cfgMeta" type="number" min="0" placeholder="0" value="${c.metaSemanal || ''}">
+        <label>Sueldo base semanal</label>
+        <input id="cfgSueldo" type="number" min="0" step="0.01" placeholder="0.00" value="${c.sueldoBase || ''}">
+        <label>Comisión por unidad extra (sobre la meta)</label>
+        <input id="cfgComision" type="number" min="0" step="0.01" placeholder="0.00" value="${c.comisionUnidad || ''}">
+        <label>Descuento por unidad faltante (bajo la meta)</label>
+        <input id="cfgDescuento" type="number" min="0" step="0.01" placeholder="0.00" value="${c.descuentoUnidad || ''}">
+        <button class="btn primary form-submit" onclick="onGuardarConfig()">Guardar configuración</button>
+      </div>
+    </div>
+    <div class="card">
+      <p class="cardlabel">Zona de riesgo</p>
+      <button class="btn danger" onclick="onReiniciar()">Borrar todos los datos</button>
+    </div>`;
+}
+
+function onGuardarConfig() {
+  state.config.nombreEmpleado = document.getElementById('cfgNombre').value;
+  state.config.precioNormal25 = Number(document.getElementById('cfgPN25').value) || 0;
+  state.config.precioNormal35 = Number(document.getElementById('cfgPN35').value) || 0;
+  state.config.precioSubsidio25 = Number(document.getElementById('cfgPS25').value) || 0;
+  state.config.precioSubsidio35 = Number(document.getElementById('cfgPS35').value) || 0;
+  state.config.reembolsoGobierno25 = Number(document.getElementById('cfgRG25').value) || 0;
+  state.config.reembolsoGobierno35 = Number(document.getElementById('cfgRG35').value) || 0;
+  state.config.costo25 = Number(document.getElementById('cfgC25').value) || 0;
+  state.config.costo35 = Number(document.getElementById('cfgC35').value) || 0;
+  state.config.metaSemanal = Number(document.getElementById('cfgMeta').value) || 0;
+  state.config.sueldoBase = Number(document.getElementById('cfgSueldo').value) || 0;
+  state.config.comisionUnidad = Number(document.getElementById('cfgComision').value) || 0;
+  state.config.descuentoUnidad = Number(document.getElementById('cfgDescuento').value) || 0;
+  save();
+  appAlert('Configuración guardada.');
+  renderAll();
+}
+
+async function onReiniciar() {
+  const ok1 = await appConfirm('Esto borrará TODOS los datos de la app permanentemente. ¿Continuar?');
+  if (!ok1) return;
+  const ok2 = await appConfirm('¿Estás totalmente seguro? Esta acción no se puede deshacer.');
+  if (!ok2) return;
+  localStorage.removeItem(KEY);
+  state = defaultState();
+  renderAll();
+  goTab('panel');
+}
+
+/* ---------- Render general ---------- */
+function updateTopbar() {
+  const badge = document.getElementById('diaStatusPill');
+  if (!badge) return;
+  if (state.diaActual) {
+    badge.textContent = 'Día abierto';
+    badge.className = 'pill good small';
+  } else {
+    badge.textContent = 'Día cerrado';
+    badge.className = 'pill muted small';
+  }
+  const dateEl = document.getElementById('topDate');
+  if (dateEl) dateEl.textContent = fmtDateDisplay(todayISO());
+}
+
+function renderAll() {
+  renderPanel();
+  renderDia();
+  renderInventario();
+  renderGastos();
+  renderSemana();
+  renderConfig();
+  updateTopbar();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  TABS.forEach(t => {
+    const btn = document.getElementById('nav-' + t);
+    if (btn) btn.addEventListener('click', () => goTab(t));
+  });
+  renderAll();
+  goTab('panel');
+});
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
