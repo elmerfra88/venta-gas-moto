@@ -1,11 +1,16 @@
-const CACHE_NAME = 'control-gas-v1';
+const CACHE_NAME = 'control-gas-v2';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './icon-maskable-512.png'
+  './icon-maskable-512.png',
+  './reporte-empleado.html',
+  './manifest-reporte.json',
+  './icon-reporte-192.png',
+  './icon-reporte-512.png',
+  './icon-reporte-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {

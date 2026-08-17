@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Reporte de ventas</title>
+<link rel="manifest" href="manifest-reporte.json">
+<meta name="theme-color" content="#1F4B5E">
+<link rel="apple-touch-icon" href="icon-reporte-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Reporte Ventas">
 <style>
 :root{
   --bg:#EEF2F3;
@@ -103,11 +109,11 @@ main{max-width:480px; margin:0 auto; padding:16px;}
     <div class="presrow">
       <div class="presitem">
         <label>Precio normal</label>
-        <input id="normal25" type="number" min="0" inputmode="numeric" value="0">
+        <input id="normal25" type="number" min="0" inputmode="numeric" placeholder="0">
       </div>
       <div class="presitem">
         <label>Subsidio</label>
-        <input id="subsidio25" type="number" min="0" inputmode="numeric" value="0">
+        <input id="subsidio25" type="number" min="0" inputmode="numeric" placeholder="0">
       </div>
     </div>
   </div>
@@ -117,11 +123,11 @@ main{max-width:480px; margin:0 auto; padding:16px;}
     <div class="presrow">
       <div class="presitem">
         <label>Precio normal</label>
-        <input id="normal35" type="number" min="0" inputmode="numeric" value="0">
+        <input id="normal35" type="number" min="0" inputmode="numeric" placeholder="0">
       </div>
       <div class="presitem">
         <label>Subsidio</label>
-        <input id="subsidio35" type="number" min="0" inputmode="numeric" value="0">
+        <input id="subsidio35" type="number" min="0" inputmode="numeric" placeholder="0">
       </div>
     </div>
   </div>
@@ -153,13 +159,32 @@ function fechaHoraTexto(){
 
 document.getElementById('fechaHoy').textContent = fechaHoraTexto();
 
-const qs = new URLSearchParams(location.search);
-const precios = {
-  normal25: Number(qs.get('pn25')) || 0,
-  normal35: Number(qs.get('pn35')) || 0,
-  subsidio25: Number(qs.get('ps25')) || 0,
-  subsidio35: Number(qs.get('ps35')) || 0
-};
+const PRECIOS_KEY = 'reporte_precios_guardados';
+
+function cargarPrecios(){
+  const qs = new URLSearchParams(location.search);
+  const traeParams = ['pn25', 'pn35', 'ps25', 'ps35'].some(k => qs.has(k));
+
+  if (traeParams) {
+    const p = {
+      normal25: Number(qs.get('pn25')) || 0,
+      normal35: Number(qs.get('pn35')) || 0,
+      subsidio25: Number(qs.get('ps25')) || 0,
+      subsidio35: Number(qs.get('ps35')) || 0
+    };
+    try { localStorage.setItem(PRECIOS_KEY, JSON.stringify(p)); } catch (e) {}
+    return p;
+  }
+
+  try {
+    const guardado = localStorage.getItem(PRECIOS_KEY);
+    if (guardado) return JSON.parse(guardado);
+  } catch (e) {}
+
+  return { normal25: 0, normal35: 0, subsidio25: 0, subsidio35: 0 };
+}
+
+const precios = cargarPrecios();
 const sinPrecios = !precios.normal25 && !precios.normal35 && !precios.subsidio25 && !precios.subsidio35;
 if (sinPrecios) {
   document.getElementById('avisoPrecios').style.display = 'block';
@@ -359,6 +384,13 @@ function enviarTexto(){
   const mensaje = construirMensaje();
   const url = 'https://wa.me/?text=' + encodeURIComponent(mensaje);
   window.open(url, '_blank');
+}
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
 }
 </script>
 </body>
