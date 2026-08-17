@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Reporte de ventas</title>
+<style>
+:root{
+  --bg:#EEF2F3;
+  --surface:#FFFFFF;
+  --ink:#16242E;
+  --muted:#5C6B73;
+  --petrol:#1F4B5E;
+  --petrol-dark:#123240;
+  --flame:#E8622C;
+  --good:#2F9E5A;
+  --line:#D7DEE2;
+  --radius:14px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  padding-bottom:24px;
+}
+.topbar{
+  background:var(--petrol); color:#fff; padding:18px;
+  text-align:center;
+}
+.topbar h1{font-size:18px; margin:0; font-weight:800;}
+.topbar p{font-size:13px; opacity:.8; margin:4px 0 0;}
+main{max-width:480px; margin:0 auto; padding:16px;}
+.card{
+  background:var(--surface); border:1px solid var(--line);
+  border-radius:var(--radius); padding:16px; margin-bottom:14px;
+}
+.cardlabel{
+  font-size:12px; text-transform:uppercase; letter-spacing:.06em;
+  color:var(--muted); font-weight:700; margin:0 0 10px;
+}
+.presrow{display:flex; gap:10px;}
+.presitem{flex:1; text-align:center;}
+.presitem label{
+  display:block; font-size:12px; font-weight:700; color:var(--muted); margin-bottom:6px;
+}
+.presitem input{
+  width:100%; font-size:22px; text-align:center; padding:12px 4px;
+  border:1px solid var(--line); border-radius:10px; background:#FAFBFC; color:var(--ink);
+  font-family:"SF Mono","Cascadia Code",monospace; font-weight:800;
+}
+.presitem input:focus{outline:2px solid var(--petrol); outline-offset:1px; background:#fff;}
+.muted{color:var(--muted); font-size:13px; margin:6px 0 0;}
+.warn{
+  background:#FBE9E6; color:#C24A3A; border-radius:10px; padding:12px;
+  font-size:13px; font-weight:600; margin-bottom:14px;
+}
+.totalbox{
+  background:#F4F7F8; border-radius:10px; padding:14px; text-align:center; margin-top:4px;
+}
+.totallbl{font-size:12px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.04em;}
+.totalnum{
+  display:block; font-family:"SF Mono","Cascadia Code",monospace;
+  font-size:28px; font-weight:800; color:var(--petrol); margin-top:4px;
+}
+.btn{
+  appearance:none; border:none; border-radius:10px;
+  background:var(--good); color:#fff; font-size:16px; font-weight:700;
+  padding:16px; cursor:pointer; width:100%; margin-top:6px;
+}
+.btn:active{transform:scale(.98);}
+.btn.secundario{
+  background:none; color:var(--petrol); border:1px solid var(--line);
+  font-weight:700; padding:12px;
+}
+.recibo-canvas{
+  width:100%; height:auto; display:block; border-radius:10px;
+  border:1px solid var(--line); background:#fff;
+}
+.previewbox{
+  background:#F4F7F8; border:1px dashed var(--line); border-radius:10px;
+  padding:12px; font-size:13px; white-space:pre-wrap; color:var(--muted);
+  margin-top:10px; font-family:"SF Mono","Cascadia Code",monospace;
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>Reporte de ventas del día</h1>
+  <p id="fechaHoy"></p>
+</div>
+
+<main>
+  <div class="warn" id="avisoPrecios" style="display:none;">
+    ⚠️ Este link no tiene los precios actualizados. Pídele a tu jefe que te mande el link nuevo desde la app.
+  </div>
+
+  <div class="card">
+    <p class="cardlabel">25 lb</p>
+    <div class="presrow">
+      <div class="presitem">
+        <label>Precio normal</label>
+        <input id="normal25" type="number" min="0" inputmode="numeric" value="0">
+      </div>
+      <div class="presitem">
+        <label>Subsidio</label>
+        <input id="subsidio25" type="number" min="0" inputmode="numeric" value="0">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="cardlabel">35 lb</p>
+    <div class="presrow">
+      <div class="presitem">
+        <label>Precio normal</label>
+        <input id="normal35" type="number" min="0" inputmode="numeric" value="0">
+      </div>
+      <div class="presitem">
+        <label>Subsidio</label>
+        <input id="subsidio35" type="number" min="0" inputmode="numeric" value="0">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="cardlabel">Total a cuadrar</p>
+    <div class="totalbox">
+      <span class="totallbl">Dinero de la venta</span>
+      <span class="totalnum" id="totalDinero">$0.00</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="cardlabel">Vista previa del reporte</p>
+    <canvas id="recibo" class="recibo-canvas"></canvas>
+    <button class="btn" id="btnCompartir" onclick="enviarImagen()">Enviar imagen por WhatsApp</button>
+    <p class="muted" id="notaCompartir">Se abre el menú para compartir del celular — elige WhatsApp y el grupo o chat donde quieres enviarla.</p>
+    <button class="btn secundario" onclick="enviarTexto()">Enviar como texto en su lugar</button>
+  </div>
+</main>
+
+<script>
+function pad(n){ return n.toString().padStart(2,'0'); }
+function fechaHoraTexto(){
+  const d = new Date();
+  const dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  return dias[d.getDay()] + ' ' + pad(d.getDate()) + '/' + pad(d.getMonth()+1) + '/' + d.getFullYear() + ' - ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+document.getElementById('fechaHoy').textContent = fechaHoraTexto();
+
+const qs = new URLSearchParams(location.search);
+const precios = {
+  normal25: Number(qs.get('pn25')) || 0,
+  normal35: Number(qs.get('pn35')) || 0,
+  subsidio25: Number(qs.get('ps25')) || 0,
+  subsidio35: Number(qs.get('ps35')) || 0
+};
+const sinPrecios = !precios.normal25 && !precios.normal35 && !precios.subsidio25 && !precios.subsidio35;
+if (sinPrecios) {
+  document.getElementById('avisoPrecios').style.display = 'block';
+}
+
+function money(n){ return '$' + (Number(n) || 0).toFixed(2); }
+
+function valores(){
+  return {
+    normal25: Number(document.getElementById('normal25').value) || 0,
+    subsidio25: Number(document.getElementById('subsidio25').value) || 0,
+    normal35: Number(document.getElementById('normal35').value) || 0,
+    subsidio35: Number(document.getElementById('subsidio35').value) || 0
+  };
+}
+
+function calcularTotal(v){
+  return v.normal25 * precios.normal25 + v.normal35 * precios.normal35 +
+         v.subsidio25 * precios.subsidio25 + v.subsidio35 * precios.subsidio35;
+}
+
+function construirMensaje(){
+  const v = valores();
+  const total = v.normal25 + v.subsidio25 + v.normal35 + v.subsidio35;
+  const totalDinero = calcularTotal(v);
+  return 'REPORTE DE VENTAS\n' +
+    fechaHoraTexto() + '\n\n' +
+    '25 lb\n' +
+    '  Precio normal: ' + v.normal25 + '\n' +
+    '  Subsidio: ' + v.subsidio25 + '\n\n' +
+    '35 lb\n' +
+    '  Precio normal: ' + v.normal35 + '\n' +
+    '  Subsidio: ' + v.subsidio35 + '\n\n' +
+    'Total unidades: ' + total + '\n' +
+    'TOTAL A CUADRAR: ' + money(totalDinero);
+}
+
+function actualizarPreview(){
+  const v = valores();
+  document.getElementById('totalDinero').textContent = money(calcularTotal(v));
+  dibujarRecibo();
+}
+
+['normal25','subsidio25','normal35','subsidio35'].forEach(id => {
+  document.getElementById(id).addEventListener('input', actualizarPreview);
+});
+
+/* ---------- Dibujo del recibo en canvas ---------- */
+const COLORS = {
+  petrol: '#1F4B5E',
+  ink: '#16242E',
+  muted: '#5C6B73',
+  line: '#D7DEE2',
+  bg: '#F4F7F8',
+  white: '#FFFFFF',
+  good: '#2F9E5A'
+};
+
+function dibujarRecibo(){
+  const v = valores();
+  const totalUnidades = v.normal25 + v.subsidio25 + v.normal35 + v.subsidio35;
+  const totalDinero = calcularTotal(v);
+
+  const W = 640;
+  const scale = 2;
+  const canvas = document.getElementById('recibo');
+  const H = 524; // alto fijo: el layout siempre tiene la misma cantidad de filas
+
+  canvas.width = W * scale;
+  canvas.height = H * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  // fondo
+  ctx.fillStyle = COLORS.white;
+  ctx.fillRect(0, 0, W, H);
+
+  // encabezado
+  ctx.fillStyle = COLORS.petrol;
+  ctx.fillRect(0, 0, W, 90);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 24px -apple-system, Arial, sans-serif';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('Reporte de ventas', 28, 42);
+  ctx.font = '400 14px -apple-system, Arial, sans-serif';
+  ctx.globalAlpha = 0.85;
+  ctx.fillText(fechaHoraTexto(), 28, 66);
+  ctx.globalAlpha = 1;
+
+  let y = 130;
+
+  function seccion(titulo, normal, subsidio){
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = '700 16px -apple-system, Arial, sans-serif';
+    ctx.fillText(titulo, 28, y);
+    y += 32;
+    fila('Precio normal', normal);
+    fila('Subsidio', subsidio);
+    y += 14;
+  }
+
+  function fila(label, valor){
+    ctx.fillStyle = COLORS.muted;
+    ctx.font = '400 15px -apple-system, Arial, sans-serif';
+    ctx.fillText(label, 44, y);
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = '700 17px "Courier New", monospace';
+    const txt = String(valor);
+    const w = ctx.measureText(txt).width;
+    ctx.fillText(txt, W - 28 - w, y);
+    y += 30;
+  }
+
+  seccion('25 lb', v.normal25, v.subsidio25);
+  seccion('35 lb', v.normal35, v.subsidio35);
+
+  // separador
+  ctx.strokeStyle = COLORS.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(28, y);
+  ctx.lineTo(W - 28, y);
+  ctx.stroke();
+  y += 34;
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = '700 14px -apple-system, Arial, sans-serif';
+  ctx.fillText('TOTAL UNIDADES', 28, y);
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = '700 18px "Courier New", monospace';
+  const totTxt = String(totalUnidades);
+  ctx.fillText(totTxt, W - 28 - ctx.measureText(totTxt).width, y);
+  y += 40;
+
+  // caja de total a cuadrar
+  const boxH = 76;
+  ctx.fillStyle = COLORS.bg;
+  roundRect(ctx, 28, y, W - 56, boxH, 12);
+  ctx.fill();
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = '700 12px -apple-system, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('TOTAL A CUADRAR', W / 2, y + 26);
+  ctx.fillStyle = COLORS.petrol;
+  ctx.font = '800 30px "Courier New", monospace';
+  ctx.fillText(money(totalDinero), W / 2, y + 60);
+  ctx.textAlign = 'left';
+}
+
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+actualizarPreview();
+
+function canvasABlob(){
+  return new Promise(resolve => {
+    document.getElementById('recibo').toBlob(blob => resolve(blob), 'image/png');
+  });
+}
+
+async function enviarImagen(){
+  const blob = await canvasABlob();
+  const archivo = new File([blob], 'reporte-ventas.png', { type: 'image/png' });
+
+  if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+    try {
+      await navigator.share({ files: [archivo], title: 'Reporte de ventas' });
+      return;
+    } catch (e) {
+      // el usuario canceló o falló; seguimos al respaldo de descarga
+    }
+  }
+  descargarImagen(blob);
+}
+
+function descargarImagen(blob){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'reporte-ventas.png';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  document.getElementById('notaCompartir').textContent =
+    'Se descargó la imagen. Ábrela desde tus descargas y adjúntala manualmente en WhatsApp.';
+}
+
+function enviarTexto(){
+  const mensaje = construirMensaje();
+  const url = 'https://wa.me/?text=' + encodeURIComponent(mensaje);
+  window.open(url, '_blank');
+}
+</script>
+</body>
+</html>

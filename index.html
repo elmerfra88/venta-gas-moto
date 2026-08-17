@@ -1305,9 +1305,53 @@ function renderConfig() {
       </div>
     </div>
     <div class="card">
+      <p class="cardlabel">Link de reporte para tu empleado</p>
+      <p class="muted">Con este link, tu empleado solo escribe cuánto vendió — los precios van incluidos, así no tiene que andar cambiándolos. Cada vez que ajustes un precio, vuelve a copiar y reenvía el link nuevo.</p>
+      <div class="form-flow">
+        <label>Link (con los precios guardados actualmente)</label>
+        <input id="linkReporte" type="text" readonly value="">
+        <button class="btn" onclick="onCopiarLinkReporte()">Copiar link</button>
+        <button class="btn primary" onclick="onCompartirLinkReporte()">Enviar por WhatsApp</button>
+      </div>
+    </div>
+    <div class="card">
       <p class="cardlabel">Zona de riesgo</p>
       <button class="btn danger" onclick="onReiniciar()">Borrar todos los datos</button>
     </div>`;
+
+  const linkInput = document.getElementById('linkReporte');
+  if (linkInput) linkInput.value = construirLinkReporte();
+}
+
+function construirLinkReporte() {
+  if (location.protocol === 'file:') {
+    return 'Este link solo funciona cuando la app está en línea (GitHub Pages / Vercel), no cuando la abres como archivo local.';
+  }
+  const c = state.config;
+  const params = new URLSearchParams({
+    pn25: c.precioNormal25 || 0,
+    pn35: c.precioNormal35 || 0,
+    ps25: c.precioSubsidio25 || 0,
+    ps35: c.precioSubsidio35 || 0
+  });
+  const path = location.pathname.replace(/[^/]*$/, 'reporte-empleado.html');
+  return location.origin + path + '?' + params.toString();
+}
+
+async function onCopiarLinkReporte() {
+  const link = construirLinkReporte();
+  try {
+    await navigator.clipboard.writeText(link);
+    appAlert('Link copiado. Ahora puedes pegarlo donde quieras enviarlo.');
+  } catch (e) {
+    appAlert('No se pudo copiar automáticamente. Selecciona y copia el link manualmente del cuadro de texto.');
+  }
+}
+
+function onCompartirLinkReporte() {
+  const link = construirLinkReporte();
+  const mensaje = 'Aquí está el link para reportar tus ventas:\n' + link;
+  window.open('https://wa.me/?text=' + encodeURIComponent(mensaje), '_blank');
 }
 
 function onGuardarConfig() {
