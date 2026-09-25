@@ -158,9 +158,14 @@ h2.pagetitle{
   border-radius:12px; padding:12px; text-align:center;
 }
 .ventalabel{display:block; font-size:12px; color:var(--muted); font-weight:700;}
-.ventacount{
-  display:block; font-family:"SF Mono","Cascadia Code",monospace;
-  font-size:26px; font-weight:800; margin:4px 0;
+.ventacount-input{
+  display:block; width:100%; font-family:"SF Mono","Cascadia Code",monospace;
+  font-size:26px; font-weight:800; margin:4px 0; text-align:center;
+  border:1px solid transparent; border-radius:8px; background:transparent;
+  color:var(--ink); padding:2px 0;
+}
+.ventacount-input:focus{
+  outline:none; border-color:var(--petrol); background:#fff;
 }
 .ventabtns{display:flex; gap:6px;}
 .ventabtns .btn{margin-top:0; padding:9px 4px; font-size:13px;}
@@ -555,6 +560,27 @@ function quitarVenta(tipo, presentacion) {
   renderAll();
 }
 
+function editarVenta(tipo, presentacion, inputEl) {
+  if (!state.diaActual) return;
+  const key = tipo + presentacion;
+  const stockKey = presentacion === '25' ? 'stock25' : 'stock35';
+  const actual = state.diaActual.ventas[key] || 0;
+  let nuevo = Math.floor(Number(inputEl.value));
+  if (isNaN(nuevo) || nuevo < 0) nuevo = 0;
+
+  const diff = nuevo - actual;
+  if (diff > 0 && diff > state.inventario[stockKey]) {
+    appAlert('No hay suficiente inventario de ' + presentacion + ' lb. Disponible: ' + (state.inventario[stockKey] + actual) + ' en total.');
+    renderDia();
+    return;
+  }
+
+  state.diaActual.ventas[key] = nuevo;
+  state.inventario[stockKey] -= diff;
+  save();
+  renderAll();
+}
+
 function cerrarDia() {
   if (!state.diaActual) return null;
   const v = state.diaActual.ventas;
@@ -889,6 +915,14 @@ function renderDia() {
   const dineroNormal = v.normal25 * state.config.precioNormal25 + v.normal35 * state.config.precioNormal35;
   const dineroSubsidio = v.subsidio25 * state.config.precioSubsidio25 + v.subsidio35 * state.config.precioSubsidio35;
   const totalUnidades = total25 + total35;
+  const totalVentasHoy = dineroNormal + dineroSubsidio;
+
+  const gastosHoy = state.gastos.combustible.map(g => Object.assign({ tipo: 'combustible' }, g))
+    .concat(state.gastos.mantenimiento.map(g => Object.assign({ tipo: 'mantenimiento' }, g)))
+    .filter(g => g.fecha === dia.fecha)
+    .sort((a, b) => (a.id < b.id ? 1 : -1));
+  const totalGastosHoy = gastosHoy.reduce((s, g) => s + Number(g.monto || 0), 0);
+  const totalEntregar = totalVentasHoy - totalGastosHoy;
 
   function presentacionCard(presentacion) {
     const label = presentacion + ' lb';
@@ -900,7 +934,7 @@ function renderDia() {
       <div class="ventarow">
         <div class="ventaitem">
           <span class="ventalabel">Precio normal</span>
-          <span class="ventacount">${nCount}</span>
+          <input class="ventacount-input" type="number" min="0" inputmode="numeric" value="${nCount}" onchange="editarVenta('normal','${presentacion}', this)">
           <div class="ventabtns">
             <button class="btn" onclick="quitarVenta('normal','${presentacion}')">−</button>
             <button class="btn primary" onclick="agregarVenta('normal','${presentacion}')">+ Agregar</button>
@@ -908,7 +942,7 @@ function renderDia() {
         </div>
         <div class="ventaitem">
           <span class="ventalabel">Subsidio</span>
-          <span class="ventacount">${sCount}</span>
+          <input class="ventacount-input" type="number" min="0" inputmode="numeric" value="${sCount}" onchange="editarVenta('subsidio','${presentacion}', this)">
           <div class="ventabtns">
             <button class="btn" onclick="quitarVenta('subsidio','${presentacion}')">−</button>
             <button class="btn primary" onclick="agregarVenta('subsidio','${presentacion}')">+ Agregar</button>
@@ -917,6 +951,13 @@ function renderDia() {
       </div>
     </div>`;
   }
+
+  const filasGastosHoy = gastosHoy.map(g => `
+    <tr>
+      <td>${g.tipo === 'combustible' ? '⛽' : '🔧'} ${g.desc || (g.tipo === 'combustible' ? 'Combustible' : 'Mantenimiento')}</td>
+      <td>${money(g.monto)}</td>
+      <td><button class="linkbtn danger" onclick="onEliminarGasto('${g.tipo}','${g.id}')">Quitar</button></td>
+    </tr>`).join('');
 
   el.innerHTML = `
     <div class="card">
@@ -928,9 +969,31 @@ function renderDia() {
     ${presentacionCard('35')}
 
     <div class="card">
+      <p class="cardlabel">Gasto de hoy (opcional)</p>
+      <p class="muted">Si hubo un gasto hoy (combustible, mantenimiento), regístralo aquí — se descuenta del total que te entrega el empleado.</p>
+      <div class="form-flow">
+        <label>Tipo</label>
+        <select id="gastoDiaTipo">
+          <option value="combustible">Combustible</option>
+          <option value="mantenimiento">Mantenimiento</option>
+        </select>
+        <label>Monto</label>
+        <input id="gastoDiaMonto" type="number" min="0" step="0.01" placeholder="0.00">
+        <label>Descripción</label>
+        <input id="gastoDiaDesc" type="text" placeholder="Ej. tanque de la moto">
+        <button class="btn primary form-submit" onclick="onAgregarGastoDia()">Agregar gasto</button>
+      </div>
+      ${gastosHoy.length ? `<table class="datatable">
+        <tr><th>Gasto</th><th>Monto</th><th></th></tr>
+        ${filasGastosHoy}
+      </table>` : ''}
+    </div>
+
+    <div class="card">
       <p class="cardlabel">Resumen de hoy (${totalUnidades} unidades)</p>
       <p class="muted">Normal: ${money(dineroNormal)} &middot; Cobrado en subsidios: ${money(dineroSubsidio)}</p>
-      <p><strong>Total a cuadrar con el empleado: ${money(dineroNormal + dineroSubsidio)}</strong></p>
+      <p class="muted">Ventas: ${money(totalVentasHoy)}${totalGastosHoy > 0 ? ' &middot; Gastos de hoy: -' + money(totalGastosHoy) : ''}</p>
+      <p><strong>Total a entregar por el empleado: ${money(totalEntregar)}</strong></p>
     </div>
 
     <div class="card">
@@ -938,6 +1001,13 @@ function renderDia() {
       <p class="muted">Puedes cerrar ahora o más tarde — mientras el día siga abierto, puedes seguir agregando ventas si sale un cilindro más.</p>
       <button class="btn primary big" onclick="onCerrarDia()">Confirmar cierre del día</button>
     </div>`;
+}
+
+function onAgregarGastoDia(){
+  const tipo = document.getElementById('gastoDiaTipo').value;
+  const monto = document.getElementById('gastoDiaMonto').value;
+  const desc = document.getElementById('gastoDiaDesc').value;
+  agregarGasto(tipo, todayISO(), monto, desc);
 }
 
 async function onCerrarDia() {

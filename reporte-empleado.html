@@ -90,6 +90,22 @@ main{max-width:480px; margin:0 auto; padding:16px;}
   padding:12px; font-size:13px; white-space:pre-wrap; color:var(--muted);
   margin-top:10px; font-family:"SF Mono","Cascadia Code",monospace;
 }
+.gastorow{display:flex; gap:8px; margin-bottom:8px;}
+.gastorow input{
+  font-size:15px; padding:11px 10px; border:1px solid var(--line);
+  border-radius:10px; background:#FAFBFC; color:var(--ink);
+}
+.gastorow input:first-child{width:100px; flex:0 0 100px;}
+.gastorow input:last-child{flex:1;}
+.gastoitem{
+  display:flex; justify-content:space-between; align-items:center;
+  padding:10px 4px; border-bottom:1px solid var(--line); font-size:14px;
+}
+.gastoitem:last-child{border-bottom:none;}
+.gastoitem .quitar{
+  background:none; border:none; color:var(--flame); font-weight:800;
+  font-size:16px; padding:0 6px; cursor:pointer;
+}
 </style>
 </head>
 <body>
@@ -133,9 +149,28 @@ main{max-width:480px; margin:0 auto; padding:16px;}
   </div>
 
   <div class="card">
+    <p class="cardlabel">Gastos del día (opcional)</p>
+    <p class="muted">Si pagaste algo de tu bolsillo (gasolina, etc.), anótalo aquí y se descuenta del total a entregar.</p>
+    <div class="gastorow">
+      <input id="gastoMonto" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Monto">
+      <input id="gastoDesc" type="text" placeholder="Descripción (ej. gasolina)">
+    </div>
+    <button class="btn secundario" onclick="agregarGastoEmpleado()">+ Agregar gasto</button>
+    <div id="listaGastos"></div>
+  </div>
+
+  <div class="card">
     <p class="cardlabel">Total a cuadrar</p>
     <div class="totalbox">
-      <span class="totallbl">Dinero de la venta</span>
+      <span class="totallbl">Ventas</span>
+      <span class="totalnum" id="totalVentas">$0.00</span>
+    </div>
+    <div class="totalbox" id="cajaGastos" style="display:none; margin-top:8px;">
+      <span class="totallbl">Gastos</span>
+      <span class="totalnum" id="totalGastos" style="color:var(--flame);">-$0.00</span>
+    </div>
+    <div class="totalbox" style="margin-top:8px;">
+      <span class="totallbl">A entregar</span>
       <span class="totalnum" id="totalDinero">$0.00</span>
     </div>
   </div>
@@ -192,6 +227,8 @@ if (sinPrecios) {
 
 function money(n){ return '$' + (Number(n) || 0).toFixed(2); }
 
+let gastosDelDia = [];
+
 function valores(){
   return {
     normal25: Number(document.getElementById('normal25').value) || 0,
@@ -206,11 +243,43 @@ function calcularTotal(v){
          v.subsidio25 * precios.subsidio25 + v.subsidio35 * precios.subsidio35;
 }
 
+function totalGastosEmpleado(){
+  return gastosDelDia.reduce((s, g) => s + g.monto, 0);
+}
+
+function agregarGastoEmpleado(){
+  const monto = Number(document.getElementById('gastoMonto').value);
+  const desc = document.getElementById('gastoDesc').value.trim();
+  if (!monto || monto <= 0) return;
+  gastosDelDia.push({ monto, desc: desc || 'Gasto' });
+  document.getElementById('gastoMonto').value = '';
+  document.getElementById('gastoDesc').value = '';
+  renderListaGastos();
+  actualizarPreview();
+}
+
+function quitarGastoEmpleado(idx){
+  gastosDelDia.splice(idx, 1);
+  renderListaGastos();
+  actualizarPreview();
+}
+
+function renderListaGastos(){
+  const el = document.getElementById('listaGastos');
+  el.innerHTML = gastosDelDia.map((g, i) => `
+    <div class="gastoitem">
+      <span>${g.desc}</span>
+      <span>${money(g.monto)} <button class="quitar" onclick="quitarGastoEmpleado(${i})">×</button></span>
+    </div>`).join('');
+}
+
 function construirMensaje(){
   const v = valores();
   const total = v.normal25 + v.subsidio25 + v.normal35 + v.subsidio35;
-  const totalDinero = calcularTotal(v);
-  return 'REPORTE DE VENTAS\n' +
+  const totalVentas = calcularTotal(v);
+  const totalGastos = totalGastosEmpleado();
+  const totalEntregar = totalVentas - totalGastos;
+  let msg = 'REPORTE DE VENTAS\n' +
     fechaHoraTexto() + '\n\n' +
     '25 lb\n' +
     '  Precio normal: ' + v.normal25 + '\n' +
@@ -219,12 +288,24 @@ function construirMensaje(){
     '  Precio normal: ' + v.normal35 + '\n' +
     '  Subsidio: ' + v.subsidio35 + '\n\n' +
     'Total unidades: ' + total + '\n' +
-    'TOTAL A CUADRAR: ' + money(totalDinero);
+    'Ventas: ' + money(totalVentas) + '\n';
+  if (gastosDelDia.length) {
+    msg += '\nGastos:\n';
+    gastosDelDia.forEach(g => { msg += '  ' + g.desc + ': -' + money(g.monto) + '\n'; });
+    msg += 'Total gastos: -' + money(totalGastos) + '\n';
+  }
+  msg += '\nA ENTREGAR: ' + money(totalEntregar);
+  return msg;
 }
 
 function actualizarPreview(){
   const v = valores();
-  document.getElementById('totalDinero').textContent = money(calcularTotal(v));
+  const totalVentas = calcularTotal(v);
+  const totalGastos = totalGastosEmpleado();
+  document.getElementById('totalVentas').textContent = money(totalVentas);
+  document.getElementById('totalGastos').textContent = '-' + money(totalGastos);
+  document.getElementById('totalDinero').textContent = money(totalVentas - totalGastos);
+  document.getElementById('cajaGastos').style.display = totalGastos > 0 ? 'block' : 'none';
   dibujarRecibo();
 }
 
@@ -240,98 +321,150 @@ const COLORS = {
   line: '#D7DEE2',
   bg: '#F4F7F8',
   white: '#FFFFFF',
-  good: '#2F9E5A'
+  good: '#2F9E5A',
+  flame: '#C94E1E'
 };
 
 function dibujarRecibo(){
   const v = valores();
   const totalUnidades = v.normal25 + v.subsidio25 + v.normal35 + v.subsidio35;
-  const totalDinero = calcularTotal(v);
+  const totalVentas = calcularTotal(v);
+  const totalGastos = totalGastosEmpleado();
+  const totalEntregar = totalVentas - totalGastos;
 
   const W = 640;
   const scale = 2;
   const canvas = document.getElementById('recibo');
-  const H = 524; // alto fijo: el layout siempre tiene la misma cantidad de filas
+
+  const H = layoutRecibo(null, v, totalUnidades, totalVentas, totalGastos, totalEntregar);
 
   canvas.width = W * scale;
   canvas.height = H * scale;
   const ctx = canvas.getContext('2d');
   ctx.scale(scale, scale);
-
-  // fondo
   ctx.fillStyle = COLORS.white;
   ctx.fillRect(0, 0, W, H);
 
-  // encabezado
-  ctx.fillStyle = COLORS.petrol;
-  ctx.fillRect(0, 0, W, 90);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '700 24px -apple-system, Arial, sans-serif';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText('Reporte de ventas', 28, 42);
-  ctx.font = '400 14px -apple-system, Arial, sans-serif';
-  ctx.globalAlpha = 0.85;
-  ctx.fillText(fechaHoraTexto(), 28, 66);
-  ctx.globalAlpha = 1;
+  layoutRecibo(ctx, v, totalUnidades, totalVentas, totalGastos, totalEntregar);
+}
 
-  let y = 130;
+// ctx=null -> solo mide y devuelve el alto necesario, sin dibujar nada
+function layoutRecibo(ctx, v, totalUnidades, totalVentas, totalGastos, totalEntregar){
+  const W = 640;
+  const dibujar = !!ctx;
 
-  function seccion(titulo, normal, subsidio){
-    ctx.fillStyle = COLORS.ink;
-    ctx.font = '700 16px -apple-system, Arial, sans-serif';
-    ctx.fillText(titulo, 28, y);
-    y += 32;
-    fila('Precio normal', normal);
-    fila('Subsidio', subsidio);
-    y += 14;
+  if (dibujar) {
+    ctx.fillStyle = COLORS.petrol;
+    ctx.fillRect(0, 0, W, 100);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 30px -apple-system, Arial, sans-serif';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('Reporte de ventas', 28, 48);
+    ctx.font = '400 17px -apple-system, Arial, sans-serif';
+    ctx.globalAlpha = 0.9;
+    ctx.fillText(fechaHoraTexto(), 28, 76);
+    ctx.globalAlpha = 1;
   }
 
-  function fila(label, valor){
-    ctx.fillStyle = COLORS.muted;
-    ctx.font = '400 15px -apple-system, Arial, sans-serif';
-    ctx.fillText(label, 44, y);
-    ctx.fillStyle = COLORS.ink;
-    ctx.font = '700 17px "Courier New", monospace';
-    const txt = String(valor);
-    const w = ctx.measureText(txt).width;
-    ctx.fillText(txt, W - 28 - w, y);
-    y += 30;
+  let y = 148;
+
+  function seccion(titulo, normal, subsidio){
+    if (dibujar) {
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = '700 21px -apple-system, Arial, sans-serif';
+      ctx.fillText(titulo, 28, y);
+    }
+    y += 38;
+    fila(titulo, 'Precio normal', normal);
+    fila(titulo, 'Subsidio', subsidio);
+    y += 16;
+  }
+
+  function fila(seccionTitulo, label, valor){
+    if (dibujar) {
+      ctx.fillStyle = COLORS.muted;
+      ctx.font = '400 19px -apple-system, Arial, sans-serif';
+      ctx.fillText(label, 44, y);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = '700 21px "Courier New", monospace';
+      const txt = String(valor);
+      const w = ctx.measureText(txt).width;
+      ctx.fillText(txt, W - 28 - w, y);
+    }
+    y += 36;
   }
 
   seccion('25 lb', v.normal25, v.subsidio25);
   seccion('35 lb', v.normal35, v.subsidio35);
 
-  // separador
-  ctx.strokeStyle = COLORS.line;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(28, y);
-  ctx.lineTo(W - 28, y);
-  ctx.stroke();
-  y += 34;
+  if (dibujar) {
+    ctx.strokeStyle = COLORS.line;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(28, y);
+    ctx.lineTo(W - 28, y);
+    ctx.stroke();
+  }
+  y += 38;
 
-  ctx.fillStyle = COLORS.muted;
-  ctx.font = '700 14px -apple-system, Arial, sans-serif';
-  ctx.fillText('TOTAL UNIDADES', 28, y);
-  ctx.fillStyle = COLORS.ink;
-  ctx.font = '700 18px "Courier New", monospace';
-  const totTxt = String(totalUnidades);
-  ctx.fillText(totTxt, W - 28 - ctx.measureText(totTxt).width, y);
-  y += 40;
+  function lineaTotal(label, valorTexto, color){
+    if (dibujar) {
+      ctx.fillStyle = COLORS.muted;
+      ctx.font = '700 18px -apple-system, Arial, sans-serif';
+      ctx.fillText(label, 28, y);
+      ctx.fillStyle = color || COLORS.ink;
+      ctx.font = '700 22px "Courier New", monospace';
+      ctx.fillText(valorTexto, W - 28 - ctx.measureText(valorTexto).width, y);
+    }
+    y += 34;
+  }
 
-  // caja de total a cuadrar
-  const boxH = 76;
-  ctx.fillStyle = COLORS.bg;
-  roundRect(ctx, 28, y, W - 56, boxH, 12);
-  ctx.fill();
-  ctx.fillStyle = COLORS.muted;
-  ctx.font = '700 12px -apple-system, Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('TOTAL A CUADRAR', W / 2, y + 26);
-  ctx.fillStyle = COLORS.petrol;
-  ctx.font = '800 30px "Courier New", monospace';
-  ctx.fillText(money(totalDinero), W / 2, y + 60);
-  ctx.textAlign = 'left';
+  lineaTotal('TOTAL UNIDADES', String(totalUnidades));
+  lineaTotal('VENTAS', money(totalVentas));
+
+  if (gastosDelDia.length) {
+    y += 12;
+    if (dibujar) {
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = '700 20px -apple-system, Arial, sans-serif';
+      ctx.fillText('Gastos del día', 28, y);
+    }
+    y += 34;
+    gastosDelDia.forEach(g => {
+      if (dibujar) {
+        ctx.fillStyle = COLORS.muted;
+        ctx.font = '400 18px -apple-system, Arial, sans-serif';
+        ctx.fillText(g.desc, 44, y);
+        ctx.fillStyle = COLORS.flame;
+        ctx.font = '700 19px "Courier New", monospace';
+        const txt = '-' + money(g.monto);
+        ctx.fillText(txt, W - 28 - ctx.measureText(txt).width, y);
+      }
+      y += 32;
+    });
+    y += 6;
+    lineaTotal('TOTAL GASTOS', '-' + money(totalGastos), COLORS.flame);
+  }
+
+  y += 16;
+
+  const boxH = 100;
+  if (dibujar) {
+    ctx.fillStyle = COLORS.bg;
+    roundRect(ctx, 28, y, W - 56, boxH, 14);
+    ctx.fill();
+    ctx.fillStyle = COLORS.muted;
+    ctx.font = '700 15px -apple-system, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('A ENTREGAR', W / 2, y + 32);
+    ctx.fillStyle = COLORS.petrol;
+    ctx.font = '800 38px "Courier New", monospace';
+    ctx.fillText(money(totalEntregar), W / 2, y + 76);
+    ctx.textAlign = 'left';
+  }
+  y += boxH + 32;
+
+  return y;
 }
 
 function roundRect(ctx, x, y, w, h, r){
