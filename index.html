@@ -438,8 +438,7 @@ function unidadesDia(dia) {
 
 function unidadesSemanaHastaHoy() {
   if (!state.semanaActual) return 0;
-  const dias = diasDeSemana(state.semanaActual.id, state.semanaActual.fechaInicio, todayISO());
-  return dias.reduce((s, d) => s + unidadesDia(d), 0);
+  return calcularReporteSemana(state.semanaActual.id, state.semanaActual.fechaInicio, todayISO(), true).unidadesTotal;
 }
 
 function diasDeSemana(semanaId, start, end) {
@@ -450,7 +449,7 @@ function gastosDeSemana(arr, semanaId, start, end) {
   return arr.filter(g => g.semanaId ? g.semanaId === semanaId : inRange(g.fecha, start, end));
 }
 
-function calcularReporteSemana(semanaId, start, end) {
+function calcularReporteSemana(semanaId, start, end, incluirAbierto) {
   const dias = diasDeSemana(semanaId, start, end);
   const acc = {
     normal25: 0, normal35: 0, subsidio25: 0, subsidio35: 0,
@@ -467,6 +466,20 @@ function calcularReporteSemana(semanaId, start, end) {
     acc.dineroSubsidio += c.dineroSubsidio || 0;
     acc.reembolsoGobierno += c.reembolsoGobierno || 0;
   });
+
+  if (incluirAbierto && state.diaActual && state.diaActual.ventas &&
+      (state.diaActual.semanaId ? state.diaActual.semanaId === semanaId : true)) {
+    const v = state.diaActual.ventas;
+    const n25 = v.normal25 || 0, n35 = v.normal35 || 0, s25 = v.subsidio25 || 0, s35 = v.subsidio35 || 0;
+    acc.normal25 += n25;
+    acc.normal35 += n35;
+    acc.subsidio25 += s25;
+    acc.subsidio35 += s35;
+    acc.dineroNormal += n25 * state.config.precioNormal25 + n35 * state.config.precioNormal35;
+    acc.dineroSubsidio += s25 * state.config.precioSubsidio25 + s35 * state.config.precioSubsidio35;
+    acc.reembolsoGobierno += s25 * state.config.reembolsoGobierno25 + s35 * state.config.reembolsoGobierno35;
+  }
+
   const unidadesTotal = acc.normal25 + acc.normal35 + acc.subsidio25 + acc.subsidio35;
   const efectivoCobrado = acc.dineroNormal + acc.dineroSubsidio;
   const ingresos = efectivoCobrado + acc.reembolsoGobierno;
@@ -594,6 +607,13 @@ function cerrarDia() {
   const reembolsoGobierno =
     subsidio25 * state.config.reembolsoGobierno25 +
     subsidio35 * state.config.reembolsoGobierno35;
+  const totalDinero = dineroNormal + dineroSubsidio;
+
+  const diaId = state.diaActual.id;
+  const fecha = state.diaActual.fecha;
+  const gastosDia = state.gastos.combustible.filter(g => g.diaId ? g.diaId === diaId : g.fecha === fecha)
+    .concat(state.gastos.mantenimiento.filter(g => g.diaId ? g.diaId === diaId : g.fecha === fecha))
+    .reduce((s, g) => s + Number(g.monto || 0), 0);
 
   state.diaActual.horaCierre = fmtTime();
   state.diaActual.cerrado = true;
@@ -602,9 +622,11 @@ function cerrarDia() {
     normal25, normal35,
     subsidio25, subsidio35,
     dineroNormal, dineroSubsidio, reembolsoGobierno,
-    totalDinero: dineroNormal + dineroSubsidio,
-    totalConReembolso: dineroNormal + dineroSubsidio + reembolsoGobierno,
-    totalUnidades: normal25 + normal35 + subsidio25 + subsidio35
+    totalDinero,
+    totalConReembolso: totalDinero + reembolsoGobierno,
+    totalUnidades: normal25 + normal35 + subsidio25 + subsidio35,
+    gastosDia,
+    totalAEntregar: totalDinero - gastosDia
   };
   state.historialDias.unshift(state.diaActual);
   const cerrado = state.diaActual;
@@ -647,7 +669,7 @@ function agregarGasto(tipo, fecha, monto, desc) {
   if (!state.semanaActual || !state.diaActual) { appAlert('Primero inicia la semana y abre el día para registrar gastos.'); return; }
   monto = Number(monto) || 0;
   if (monto <= 0) { appAlert('Ingresa un monto válido.'); return; }
-  const entry = { id: uid(), fecha: fecha || todayISO(), monto, desc: desc || '', semanaId: state.semanaActual.id };
+  const entry = { id: uid(), fecha: fecha || todayISO(), monto, desc: desc || '', semanaId: state.semanaActual.id, diaId: state.diaActual.id };
   state.gastos[tipo].push(entry);
   save();
   renderAll();
@@ -759,6 +781,8 @@ function mostrarReporte(html, titulo) {
 
 function reciboDiaHTML(dia) {
   const c = dia.cierre;
+  const tieneGastos = c.gastosDia !== undefined;
+  const totalAEntregar = tieneGastos ? c.totalAEntregar : c.totalDinero;
   return `
     <p><strong>Fecha:</strong> ${fmtDateDisplay(dia.fecha)} &nbsp; <strong>Apertura:</strong> ${dia.horaApertura} &nbsp; <strong>Cierre:</strong> ${dia.horaCierre}</p>
     <table class="print-table">
@@ -767,7 +791,9 @@ function reciboDiaHTML(dia) {
       <tr><td>Subsidio (uds)</td><td>${c.subsidio25}</td><td>${c.subsidio35}</td></tr>
     </table>
     <p><strong>Total unidades:</strong> ${c.totalUnidades} &nbsp; <strong>Dinero normal:</strong> ${money(c.dineroNormal)} &nbsp; <strong>Cobrado en subsidios:</strong> ${money(c.dineroSubsidio)}</p>
-    <p class="print-total"><strong>TOTAL A CUADRAR CON EL EMPLEADO: ${money(c.totalDinero)}</strong></p>
+    <p><strong>Ventas del día:</strong> ${money(c.totalDinero)}</p>
+    ${tieneGastos && c.gastosDia > 0 ? `<p><strong>Gastos del día:</strong> -${money(c.gastosDia)}</p>` : ''}
+    <p class="print-total"><strong>TOTAL A CUADRAR CON EL EMPLEADO: ${money(totalAEntregar)}</strong></p>
     <p><strong>Reembolso del gobierno:</strong> ${money(c.reembolsoGobierno)}</p>
     <p><strong>Total con reembolso (para utilidad):</strong> ${money(c.totalConReembolso)}</p>
   `;
@@ -919,7 +945,7 @@ function renderDia() {
 
   const gastosHoy = state.gastos.combustible.map(g => Object.assign({ tipo: 'combustible' }, g))
     .concat(state.gastos.mantenimiento.map(g => Object.assign({ tipo: 'mantenimiento' }, g)))
-    .filter(g => g.fecha === dia.fecha)
+    .filter(g => g.diaId ? g.diaId === dia.id : g.fecha === dia.fecha)
     .sort((a, b) => (a.id < b.id ? 1 : -1));
   const totalGastosHoy = gastosHoy.reduce((s, g) => s + Number(g.monto || 0), 0);
   const totalEntregar = totalVentasHoy - totalGastosHoy;
@@ -1022,9 +1048,13 @@ async function onCerrarDia() {
 function historialDiasMiniHTML() {
   const dias = state.historialDias.slice(0, 5);
   if (!dias.length) return '<p class="muted">Todavía no hay días cerrados.</p>';
-  return '<table class="datatable"><tr><th>Fecha</th><th>Uds.</th><th>Total</th><th></th></tr>' +
-    dias.map(d => `<tr><td>${fmtDateDisplay(d.fecha)}</td><td>${unidadesDia(d)}</td><td>${money(d.cierre.totalDinero)}</td>
-      <td><button class="linkbtn" onclick='verDiaPorId("${d.id}")'>Ver</button></td></tr>`).join('') +
+  return '<table class="datatable"><tr><th>Fecha</th><th>Uds.</th><th>A entregar</th><th></th></tr>' +
+    dias.map(d => {
+      const c = d.cierre;
+      const total = c.gastosDia !== undefined ? c.totalAEntregar : c.totalDinero;
+      return `<tr><td>${fmtDateDisplay(d.fecha)}</td><td>${unidadesDia(d)}</td><td>${money(total)}</td>
+      <td><button class="linkbtn" onclick='verDiaPorId("${d.id}")'>Ver</button></td></tr>`;
+    }).join('') +
     '</table>';
 }
 
@@ -1262,12 +1292,12 @@ function renderSemana() {
     return;
   }
 
-  const r = calcularReporteSemana(state.semanaActual.id, state.semanaActual.fechaInicio, todayISO());
+  const r = calcularReporteSemana(state.semanaActual.id, state.semanaActual.fechaInicio, todayISO(), true);
   el.innerHTML = `
     <div class="card">
       <p class="cardlabel">Semana en curso</p>
       <p class="pill good">Iniciada el ${fmtDateDisplay(state.semanaActual.fechaInicio)}</p>
-      <p class="muted">Unidades vendidas hasta hoy: <strong>${r.unidadesTotal}</strong> de meta <strong>${r.meta}</strong></p>
+      <p class="muted">Unidades vendidas hasta hoy: <strong>${r.unidadesTotal}</strong> de meta <strong>${r.meta}</strong>${state.diaActual ? ' <em>(incluye el día de hoy, todavía abierto)</em>' : ''}</p>
       <p class="muted">Efectivo cobrado: ${money(r.efectivoCobrado)} &middot; Reembolso gobierno: ${money(r.acc.reembolsoGobierno)} &middot; Gastos: ${money(r.gCombustible + r.gMantenimiento)}</p>
     </div>
     <div class="card">
