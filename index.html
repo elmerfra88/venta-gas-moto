@@ -1433,10 +1433,7 @@ function construirLinkReporte() {
     pn35: c.precioNormal35 || 0,
     ps25: c.precioSubsidio25 || 0,
     ps35: c.precioSubsidio35 || 0,
-    meta: state.semanaActual ? state.semanaActual.meta : 0,
-    sb: c.sueldoBase || 0,
-    cu: c.comisionUnidad || 0,
-    du: c.descuentoUnidad || 0
+    meta: state.semanaActual ? state.semanaActual.meta : 0
   });
   const path = location.pathname.replace(/[^/]*$/, 'reporte-empleado.html');
   return location.origin + path + '?' + params.toString();
