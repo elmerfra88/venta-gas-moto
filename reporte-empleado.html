@@ -63,6 +63,12 @@ main{max-width:480px; margin:0 auto; padding:16px;}
   background:#FBE9E6; color:#C24A3A; border-radius:10px; padding:12px;
   font-size:13px; font-weight:600; margin-bottom:14px;
 }
+.pill{
+  display:inline-block; padding:6px 14px; border-radius:100px;
+  font-size:14px; font-weight:700;
+}
+.pill.good{background:#E4F5EB; color:var(--good);}
+.pill.warn2{background:#FBE9E6; color:#C24A3A;}
 .totalbox{
   background:#F4F7F8; border-radius:10px; padding:14px; text-align:center; margin-top:4px;
 }
@@ -120,6 +126,12 @@ main{max-width:480px; margin:0 auto; padding:16px;}
     ⚠️ Este link no tiene los precios actualizados. Pídele a tu jefe que te mande el link nuevo desde la app.
   </div>
 
+  <div class="card" id="cardMeta" style="display:none;">
+    <p class="cardlabel">Meta semanal</p>
+    <p class="muted" id="metaTexto">-</p>
+    <p id="metaEstado" style="margin:8px 0 0;"></p>
+  </div>
+
   <div class="card">
     <p class="cardlabel">25 lb</p>
     <div class="presrow">
@@ -148,9 +160,20 @@ main{max-width:480px; margin:0 auto; padding:16px;}
     </div>
   </div>
 
+  <div class="card" id="cardPago">
+    <p class="cardlabel">Pago de la semana</p>
+    <p class="muted">Al terminar la semana, toca el botón para ver cuánto te corresponde de pago.</p>
+    <button class="btn" onclick="generarPago()">Generar mi pago de la semana</button>
+    <div id="pagoResultado" style="margin-top:12px;"></div>
+  </div>
+
   <div class="card">
     <p class="cardlabel">Gastos del día (opcional)</p>
     <p class="muted">Si pagaste algo de tu bolsillo (gasolina, etc.), anótalo aquí y se descuenta del total a entregar.</p>
+    <select id="gastoTipo" style="width:100%;padding:12px;margin-bottom:8px;border:1px solid #cfd8dc;border-radius:10px;font-size:16px;background:#fff;">
+      <option value="combustible">Combustible</option>
+      <option value="mantenimiento">Mantenimiento</option>
+    </select>
     <div class="gastorow">
       <input id="gastoMonto" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Monto">
       <input id="gastoDesc" type="text" placeholder="Descripción (ej. gasolina)">
@@ -181,6 +204,12 @@ main{max-width:480px; margin:0 auto; padding:16px;}
     <button class="btn" id="btnCompartir" onclick="enviarImagen()">Enviar imagen por WhatsApp</button>
     <p class="muted" id="notaCompartir">Se abre el menú para compartir del celular — elige WhatsApp y el grupo o chat donde quieres enviarla.</p>
     <button class="btn secundario" onclick="enviarTexto()">Enviar como texto en su lugar</button>
+  </div>
+
+  <div class="card">
+    <p class="cardlabel">Enlace para el dueño</p>
+    <p class="muted">Después de enviar la imagen, manda también este enlace. Al tocarlo, el dueño registra las ventas, descuenta el inventario y anota los gastos en su app automáticamente.</p>
+    <button class="btn" onclick="enviarEnlaceImportar()">Enviar enlace para registrar en la app</button>
   </div>
 </main>
 
@@ -225,6 +254,67 @@ if (sinPrecios) {
   document.getElementById('avisoPrecios').style.display = 'block';
 }
 
+function todayISODate(){
+  const d = new Date();
+  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+}
+
+// Lunes de la semana que contiene la fecha dada, en formato YYYY-MM-DD
+function lunesDeLaSemana(date){
+  const d = new Date(date);
+  const dia = d.getDay(); // 0=domingo, 1=lunes, ... 6=sabado
+  const diff = dia === 0 ? -6 : 1 - dia;
+  d.setDate(d.getDate() + diff);
+  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+}
+
+const CICLO_KEY = 'reporte_ciclo_semana';
+
+function cargarCiclo(){
+  const qs = new URLSearchParams(location.search);
+  const lunesActual = lunesDeLaSemana(new Date());
+
+  let ciclo;
+  try {
+    const guardado = localStorage.getItem(CICLO_KEY);
+    ciclo = guardado ? JSON.parse(guardado) : null;
+  } catch (e) { ciclo = null; }
+  if (!ciclo || typeof ciclo !== 'object') ciclo = { weekStart: lunesActual, dias: {}, meta: 0 };
+
+  // si el jefe manda un link con meta nueva, se actualiza (sin borrar lo ya acumulado)
+  if (qs.has('meta')) {
+    ciclo.meta = Number(qs.get('meta')) || 0;
+  }
+  if (qs.has('sb') || qs.has('cu') || qs.has('du')) {
+    ciclo.pago = { sb: Number(qs.get('sb')) || 0, cu: Number(qs.get('cu')) || 0, du: Number(qs.get('du')) || 0 };
+  }
+
+  // si ya empezó una semana nueva (lunes distinto), se reinicia solo el acumulado
+  if (ciclo.weekStart !== lunesActual) {
+    ciclo.weekStart = lunesActual;
+    ciclo.dias = {};
+  }
+
+  guardarCiclo(ciclo);
+  return ciclo;
+}
+
+function guardarCiclo(c){
+  try { localStorage.setItem(CICLO_KEY, JSON.stringify(c)); } catch (e) {}
+}
+
+let ciclo = cargarCiclo();
+
+function acumuladoSemanaSinHoy(){
+  const hoy = todayISODate();
+  return Object.keys(ciclo.dias).reduce((s, k) => s + (k !== hoy ? ciclo.dias[k] : 0), 0);
+}
+
+function registrarEnvioDeHoy(unidadesHoy){
+  ciclo.dias[todayISODate()] = unidadesHoy;
+  guardarCiclo(ciclo);
+}
+
 function money(n){ return '$' + (Number(n) || 0).toFixed(2); }
 
 let gastosDelDia = [];
@@ -251,7 +341,7 @@ function agregarGastoEmpleado(){
   const monto = Number(document.getElementById('gastoMonto').value);
   const desc = document.getElementById('gastoDesc').value.trim();
   if (!monto || monto <= 0) return;
-  gastosDelDia.push({ monto, desc: desc || 'Gasto' });
+  gastosDelDia.push({ monto, desc: desc || 'Gasto', tipo: document.getElementById('gastoTipo').value });
   document.getElementById('gastoMonto').value = '';
   document.getElementById('gastoDesc').value = '';
   renderListaGastos();
@@ -295,7 +385,40 @@ function construirMensaje(){
     msg += 'Total gastos: -' + money(totalGastos) + '\n';
   }
   msg += '\nA ENTREGAR: ' + money(totalEntregar);
+  if (ciclo.meta) {
+    const proyectado = acumuladoSemanaSinHoy() + total;
+    const faltan = ciclo.meta - proyectado;
+    msg += '\n\nMeta semanal: ' + ciclo.meta + ' (llevas ' + proyectado + ')';
+    msg += faltan > 0 ? '\nFaltan ' + faltan + ' para la meta' : '\n¡Meta superada por ' + (-faltan) + '!';
+  }
   return msg;
+}
+
+function actualizarMeta(v){
+  if (!ciclo.meta) {
+    document.getElementById('cardMeta').style.display = 'none';
+    return;
+  }
+  const hoy = todayISODate();
+  const base = acumuladoSemanaSinHoy();
+  const enviadoHoy = ciclo.dias[hoy] || 0;
+  const unidadesHoyForm = v.normal25 + v.subsidio25 + v.normal35 + v.subsidio35;
+  const actual = base + enviadoHoy;
+  const proyectado = base + unidadesHoyForm;
+  const mostrar = unidadesHoyForm > 0 ? proyectado : actual;
+  const faltan = ciclo.meta - mostrar;
+
+  document.getElementById('cardMeta').style.display = 'block';
+  document.getElementById('metaTexto').textContent =
+    'Llevas ' + actual + ' de ' + ciclo.meta + ' esta semana' +
+    (unidadesHoyForm > 0 ? '. Con lo de hoy (' + unidadesHoyForm + ') llevarías ' + proyectado + '.' : '.');
+
+  const estado = document.getElementById('metaEstado');
+  if (faltan > 0) {
+    estado.innerHTML = '<span class="pill warn2">Faltan ' + faltan + ' unidad(es) para la meta</span>';
+  } else {
+    estado.innerHTML = '<span class="pill good">¡Meta superada por ' + (-faltan) + ' unidad(es)!</span>';
+  }
 }
 
 function actualizarPreview(){
@@ -306,6 +429,7 @@ function actualizarPreview(){
   document.getElementById('totalGastos').textContent = '-' + money(totalGastos);
   document.getElementById('totalDinero').textContent = money(totalVentas - totalGastos);
   document.getElementById('cajaGastos').style.display = totalGastos > 0 ? 'block' : 'none';
+  actualizarMeta(v);
   dibujarRecibo();
 }
 
@@ -464,6 +588,30 @@ function layoutRecibo(ctx, v, totalUnidades, totalVentas, totalGastos, totalEntr
   }
   y += boxH + 32;
 
+  if (ciclo.meta) {
+    const proyectado = acumuladoSemanaSinHoy() + totalUnidades;
+    const faltan = ciclo.meta - proyectado;
+    if (dibujar) {
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = '700 19px -apple-system, Arial, sans-serif';
+      ctx.fillText('Meta semanal', 28, y);
+    }
+    y += 32;
+    if (dibujar) {
+      ctx.fillStyle = COLORS.muted;
+      ctx.font = '400 17px -apple-system, Arial, sans-serif';
+      ctx.fillText('Llevas ' + proyectado + ' de ' + ciclo.meta + ' esta semana', 28, y);
+    }
+    y += 32;
+    const estadoTxt = faltan > 0 ? 'Faltan ' + faltan + ' para la meta' : '¡Meta superada por ' + (-faltan) + '!';
+    if (dibujar) {
+      ctx.fillStyle = faltan > 0 ? COLORS.flame : COLORS.good;
+      ctx.font = '700 20px -apple-system, Arial, sans-serif';
+      ctx.fillText(estadoTxt, 28, y);
+    }
+    y += 30;
+  }
+
   return y;
 }
 
@@ -486,6 +634,10 @@ function canvasABlob(){
 }
 
 async function enviarImagen(){
+  const v = valores();
+  registrarEnvioDeHoy(v.normal25 + v.subsidio25 + v.normal35 + v.subsidio35);
+  actualizarMeta(v);
+
   const blob = await canvasABlob();
   const archivo = new File([blob], 'reporte-ventas.png', { type: 'image/png' });
 
@@ -513,7 +665,74 @@ function descargarImagen(blob){
     'Se descargó la imagen. Ábrela desde tus descargas y adjúntala manualmente en WhatsApp.';
 }
 
+function calcularPagoSemana(){
+  const pg = ciclo.pago || { sb: 0, cu: 0, du: 0 };
+  const unidades = Object.keys(ciclo.dias).reduce((s, k) => s + ciclo.dias[k], 0);
+  const meta = ciclo.meta || 0;
+  let comision = 0, descuento = 0;
+  if (meta) {
+    if (unidades > meta) comision = (unidades - meta) * pg.cu;
+    else if (unidades < meta) descuento = (meta - unidades) * pg.du;
+  }
+  const total = Math.max(0, pg.sb + comision - descuento);
+  return { unidades, meta, sb: pg.sb, comision, descuento, total };
+}
+
+let ultimoPagoTexto = '';
+function generarPago(){
+  const v = valores();
+  const hoyForm = v.normal25 + v.subsidio25 + v.normal35 + v.subsidio35;
+  if (hoyForm > 0) { registrarEnvioDeHoy(hoyForm); actualizarMeta(v); }
+  const r = calcularPagoSemana();
+  const dif = r.unidades - r.meta;
+  const l = [];
+  l.push('Semana del ' + ciclo.weekStart);
+  l.push('Vendiste ' + r.unidades + (r.meta ? ' de ' + r.meta + ' (meta)' : ' cilindros'));
+  l.push('Sueldo base: ' + money(r.sb));
+  if (r.comision > 0) l.push('Comisión por ' + dif + ' extra: +' + money(r.comision));
+  if (r.descuento > 0) l.push('Descuento por ' + (-dif) + ' que faltaron: -' + money(r.descuento));
+  ultimoPagoTexto = 'PAGO DE LA SEMANA\n' + l.join('\n') + '\nTOTAL A PAGAR: ' + money(r.total);
+  document.getElementById('pagoResultado').innerHTML =
+    l.map(x => '<p class="muted" style="margin:4px 0;">' + x + '</p>').join('') +
+    '<div class="totalbox" style="margin-top:8px;"><span class="totallbl">Total a pagar</span><span class="totalnum">' + money(r.total) + '</span></div>' +
+    '<button class="btn secundario" onclick="enviarPago()">Enviar por WhatsApp</button>';
+}
+
+function enviarPago(){
+  window.open('https://wa.me/?text=' + encodeURIComponent(ultimoPagoTexto), '_blank');
+}
+
+function base64url(str){
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+
+function construirEnlaceImportar(){
+  const v = valores();
+  const datos = {
+    f: todayISODate(),
+    v: [v.normal25, v.subsidio25, v.normal35, v.subsidio35],
+    g: gastosDelDia.map(g => [g.monto, g.desc, g.tipo || 'combustible'])
+  };
+  const path = location.pathname.replace(/[^/]*$/, 'index.html');
+  return location.origin + path + '?importar=' + base64url(JSON.stringify(datos));
+}
+
+function enviarEnlaceImportar(){
+  const v = valores();
+  registrarEnvioDeHoy(v.normal25 + v.subsidio25 + v.normal35 + v.subsidio35);
+  actualizarMeta(v);
+  const texto = 'Toca este enlace para registrar mi reporte en la app (ventas, inventario y gastos):\n' + construirEnlaceImportar();
+  window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
+}
+
 function enviarTexto(){
+  const v = valores();
+  registrarEnvioDeHoy(v.normal25 + v.subsidio25 + v.normal35 + v.subsidio35);
+  actualizarMeta(v);
+
   const mensaje = construirMensaje();
   const url = 'https://wa.me/?text=' + encodeURIComponent(mensaje);
   window.open(url, '_blank');

@@ -1406,7 +1406,7 @@ function renderConfig() {
     </div>
     <div class="card">
       <p class="cardlabel">Link de reporte para tu empleado</p>
-      <p class="muted">Con este link, tu empleado solo escribe cuánto vendió — los precios van incluidos, así no tiene que andar cambiándolos. Cada vez que ajustes un precio, vuelve a copiar y reenvía el link nuevo.</p>
+      <p class="muted">Con este link, tu empleado solo escribe cuánto vendió — los precios van incluidos, así no tiene que andar cambiándolos. El reporte va acumulando lo que reporta cada día y se reinicia solo cada lunes. Solo necesitas reenviarle el link si cambias un precio o la meta semanal.</p>
       <div class="form-flow">
         <label>Link (con los precios guardados actualmente)</label>
         <input id="linkReporte" type="text" readonly value="">
@@ -1432,7 +1432,11 @@ function construirLinkReporte() {
     pn25: c.precioNormal25 || 0,
     pn35: c.precioNormal35 || 0,
     ps25: c.precioSubsidio25 || 0,
-    ps35: c.precioSubsidio35 || 0
+    ps35: c.precioSubsidio35 || 0,
+    meta: state.semanaActual ? state.semanaActual.meta : 0,
+    sb: c.sueldoBase || 0,
+    cu: c.comisionUnidad || 0,
+    du: c.descuentoUnidad || 0
   });
   const path = location.pathname.replace(/[^/]*$/, 'reporte-empleado.html');
   return location.origin + path + '?' + params.toString();
@@ -1509,6 +1513,90 @@ function renderAll() {
   updateTopbar();
 }
 
+/* ---------- Importar reporte del empleado (enlace de WhatsApp) ---------- */
+function decodificarImportacion(txt) {
+  try {
+    let b = txt.replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    const bin = atob(b);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const d = JSON.parse(new TextDecoder().decode(bytes));
+    if (!d || !Array.isArray(d.v) || d.v.length !== 4) return null;
+    return {
+      f: String(d.f || ''),
+      v: d.v.map(n => Math.max(0, Math.floor(Number(n)) || 0)),
+      g: (Array.isArray(d.g) ? d.g : []).map(x => ({
+        monto: Number(x[0]) || 0,
+        desc: String(x[1] || 'Gasto').slice(0, 80),
+        tipo: x[2] === 'mantenimiento' ? 'mantenimiento' : 'combustible'
+      })).filter(x => x.monto > 0)
+    };
+  } catch (e) { return null; }
+}
+
+function aplicarImportacion(d) {
+  const nuevo = { normal25: d.v[0], subsidio25: d.v[1], normal35: d.v[2], subsidio35: d.v[3] };
+  const actual = state.diaActual.ventas;
+  // Revisar inventario: cuánto más se necesita que lo ya descontado
+  const dif25 = (nuevo.normal25 + nuevo.subsidio25) - ((actual.normal25 || 0) + (actual.subsidio25 || 0));
+  const dif35 = (nuevo.normal35 + nuevo.subsidio35) - ((actual.normal35 || 0) + (actual.subsidio35 || 0));
+  if (dif25 > state.inventario.stock25) {
+    appAlert('No hay inventario suficiente de 25 lb para registrar este reporte (faltan ' + (dif25 - state.inventario.stock25) + '). Agrega inventario y vuelve a tocar el enlace.');
+    return;
+  }
+  if (dif35 > state.inventario.stock35) {
+    appAlert('No hay inventario suficiente de 35 lb para registrar este reporte (faltan ' + (dif35 - state.inventario.stock35) + '). Agrega inventario y vuelve a tocar el enlace.');
+    return;
+  }
+  state.inventario.stock25 -= dif25;
+  state.inventario.stock35 -= dif35;
+  state.diaActual.ventas = Object.assign({}, nuevo);
+
+  // Gastos: reemplaza los que venían de un reporte anterior del empleado en este día
+  const diaId = state.diaActual.id;
+  ['combustible', 'mantenimiento'].forEach(t => {
+    state.gastos[t] = state.gastos[t].filter(g => !(g.origen === 'empleado' && g.diaId === diaId));
+  });
+  d.g.forEach(g => {
+    state.gastos[g.tipo].push({
+      id: uid(), fecha: todayISO(), monto: g.monto, desc: g.desc + ' (empleado)',
+      semanaId: state.semanaActual.id, diaId: diaId, origen: 'empleado'
+    });
+  });
+  save();
+  renderAll();
+  goTab('dia');
+  appAlert('Listo: se registraron las ventas, se descontó el inventario y se anotaron los gastos del empleado.');
+}
+
+function revisarImportacion() {
+  const qs = new URLSearchParams(location.search);
+  if (!qs.has('importar')) return;
+  const d = decodificarImportacion(qs.get('importar'));
+  history.replaceState(null, '', location.pathname);
+  if (!d) { appAlert('El enlace del reporte no es válido o está incompleto.'); return; }
+  if (!state.semanaActual || !state.diaActual) {
+    appAlert('Para registrar el reporte primero inicia la semana y el día en la app. Después vuelve a tocar el enlace en WhatsApp.');
+    return;
+  }
+  const unidades = d.v.reduce((s, n) => s + n, 0);
+  const totalG = d.g.reduce((s, g) => s + g.monto, 0);
+  const lineas = [
+    'Reporte del empleado:',
+    '25 lb: ' + d.v[0] + ' normal, ' + d.v[1] + ' subsidio',
+    '35 lb: ' + d.v[2] + ' normal, ' + d.v[3] + ' subsidio',
+    'Total: ' + unidades + ' cilindros',
+    'Gastos: ' + (d.g.length ? money(totalG) : 'ninguno'),
+    '',
+    'Esto reemplaza las ventas del día actual y descuenta el inventario. ¿Registrar?'
+  ];
+  showModal(lineas.join('\n'), [
+    { label: 'Cancelar', onClick: () => {} },
+    { label: 'Registrar', primary: true, onClick: () => aplicarImportacion(d) }
+  ]);
+}
+
 document.addEventListener('DOMContentLoaded', function () {
   TABS.forEach(t => {
     const btn = document.getElementById('nav-' + t);
@@ -1516,6 +1604,7 @@ document.addEventListener('DOMContentLoaded', function () {
   });
   renderAll();
   goTab('panel');
+  revisarImportacion();
 });
 </script>
 <script>

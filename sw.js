@@ -1,4 +1,4 @@
-const CACHE_NAME = 'control-gas-v2';
+const CACHE_NAME = 'control-gas-v5';
 const ASSETS = [
   './',
   './index.html',
