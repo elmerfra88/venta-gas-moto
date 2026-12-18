@@ -162,9 +162,11 @@ main{max-width:480px; margin:0 auto; padding:16px;}
 
   <div class="card">
     <p class="cardlabel">Foto de subsidios cobrados</p>
-    <p class="muted">Adjunta la captura o foto de los subsidios que cobraste. Se envía junto con el reporte.</p>
+    <p class="muted">Toma una foto o elige una captura de los subsidios que cobraste. Se envía junto con el reporte.</p>
     <input id="fotoSubsidios" type="file" accept="image/*" multiple style="display:none;" onchange="cargarFotos(this)">
-    <button class="btn secundario" onclick="document.getElementById('fotoSubsidios').click()">📷 Agregar foto</button>
+    <input id="fotoCamara" type="file" accept="image/*" capture="environment" style="display:none;" onchange="cargarFotos(this)">
+    <button class="btn secundario" onclick="document.getElementById('fotoCamara').click()">📷 Tomar foto</button>
+    <button class="btn secundario" onclick="document.getElementById('fotoSubsidios').click()">🖼️ Elegir de la galería</button>
     <div id="listaFotos" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"></div>
     <p id="avisoFotos" class="muted" style="color:var(--flame);display:none;margin-top:8px;">Registraste subsidios pero aún no agregas la foto.</p>
   </div>
